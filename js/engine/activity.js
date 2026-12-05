@@ -141,3 +141,43 @@ export function byMonth(acts) {
   }
   return out;
 }
+
+/** Minuts des de mitjanit de l'hora local d'inici (`startTime` de Strava porta l'hora local). */
+const startMin = a => {
+  const m = /T(\d{2}):(\d{2})/.exec(a.startTime || "");
+  return m ? +m[1] * 60 + +m[2] : null;
+};
+
+/**
+ * Sortides partides: activitats del mateix dia on la següent comença com a molt `gapMin` minuts després
+ * que acabi l'anterior (inici + temps en moviment). Funció pura.
+ * Retorna grups, del més recent al més antic: { id, date, acts (ordre d'inici), distance, duration, ascent, avgHR, pace, hrZone, title }.
+ * Un grup d'una sola activitat té els camps d'aquella activitat.
+ */
+export function groupSessions(acts, gapMin = 45) {
+  const asc = [...acts].sort((x, y) => (x.startTime || x.date).localeCompare(y.startTime || y.date));
+  const groups = [];
+  for (const a of asc) {
+    const g = groups.at(-1);
+    const prev = g && g.acts.at(-1);
+    const s0 = prev && startMin(prev), s1 = startMin(a);
+    const joins = prev && prev.date === a.date && s0 != null && s1 != null && s1 >= s0 &&
+      s1 - (s0 + (prev.duration || 0) / 60) <= gapMin;
+    if (joins) g.acts.push(a); else groups.push({ acts: [a] });
+  }
+  return groups.map(g => {
+    if (g.acts.length === 1) return { ...g.acts[0], acts: g.acts };
+    const sum = k => g.acts.reduce((s, a) => s + (a[k] || 0), 0);
+    const distance = Math.round(sum("distance") * 100) / 100, duration = sum("duration");
+    const hrDur = g.acts.filter(a => a.avgHR && a.duration);
+    const hrW = hrDur.reduce((s, a) => s + a.duration, 0);
+    const zones = g.acts.map(a => a.hrZone).filter(z => z != null);
+    return {
+      id: g.acts[0].id, date: g.acts[0].date, startTime: g.acts[0].startTime, title: g.acts[0].title, acts: g.acts,
+      distance, duration, ascent: sum("ascent") || null,
+      avgHR: hrW ? Math.round(hrDur.reduce((s, a) => s + a.avgHR * a.duration, 0) / hrW) : null,
+      pace: distance ? duration / distance : null,
+      hrZone: zones.length ? Math.max(...zones) : null,
+    };
+  }).reverse();
+}

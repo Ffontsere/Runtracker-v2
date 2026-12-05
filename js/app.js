@@ -12,6 +12,7 @@ import { renderClimate } from "./ui/climate.js";
 import { h, fmtInt } from "./ui/dom.js";
 import { syncAll } from "./data/sync.js";
 import { ensurePersistent } from "./data/storage.js";
+import { autoSync } from "./data/autosync.js";
 
 export const ROUTES = {
   avui: { title: "Avui", note: "Estat de forma, càrrega i què toca avui." },
@@ -37,7 +38,7 @@ function placeholder(root, route, count) {
 /**
  * Arrenca l'app. Els paràmetres permeten provar-la amb una base de dades i un fetch de mentida.
  */
-export async function start({ win = window, db = null, fetchImpl, now, sleep, geo } = {}) {
+export async function start({ win = window, db = null, fetchImpl, now, sleep, geo, auto = true } = {}) {
   const root = win.document.getElementById("view");
   try {
     db = db || await openDB(win.indexedDB);
@@ -88,7 +89,15 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
   const first = show();
   // Còpia en segon pla en obrir l'app. Si falla, el Perfil ho diu.
   const backup = first.then(() => syncAll(db, { fetchImpl: fetchImpl || ((...a) => fetch(...a)) })).catch(e => ({ ok: false, errors: [e.message] }));
-  return { db, ready: first, backup, route: () => current };
+  // Strava: en obrir l'app i en tornar-hi (com a molt cada 15 min). Si hi ha canvis, es repinta la pantalla
+  // si és de consulta; on s'escriu (Força, Cos, Perfil) no es toca res.
+  const REPAINT = new Set(["avui", "activitats", "progres"]);
+  const pull = () => autoSync(db, { fetchImpl: fetchImpl || ((...a) => fetch(...a)), now: now ? now() : Date.now(), sleep })
+    .then(r => { if (r.changed && REPAINT.has(current)) return show().then(() => r); return r; })
+    .catch(e => { console.warn(e); return { ok: false, error: e.message }; });
+  const strava = auto ? first.then(pull) : Promise.resolve({ ok: true, skipped: "off" });
+  if (auto) win.document.addEventListener("visibilitychange", () => { if (win.document.visibilityState === "visible") pull(); });
+  return { db, ready: first, backup, strava, route: () => current };
 }
 
 if (typeof window !== "undefined" && !window.__RT_TEST__) {

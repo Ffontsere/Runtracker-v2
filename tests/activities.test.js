@@ -156,3 +156,19 @@ test("detall: carrega les dades segon a segon de Strava a través del Worker", a
   assert.ok(await db.get("streams", a.id));
   assert.equal((await db.get("activities", a.id)).sv, 2);
 });
+
+test("sortides partides: dues activitats seguides el mateix dia són una sola sortida", async () => {
+  const { groupSessions } = await import("../js/engine/activity.js");
+  const acts = [
+    { id: "a", date: "2026-10-12", startTime: "2026-10-12T10:14:00Z", duration: 3059, distance: 10.51, avgHR: 142, ascent: 242, hrZone: 2 },
+    { id: "b", date: "2026-10-12", startTime: "2026-10-12T11:07:00Z", duration: 1406, distance: 4.8, avgHR: 132, ascent: 45, hrZone: 1 },
+    { id: "c", date: "2026-10-12", startTime: "2026-10-12T19:00:00Z", duration: 1800, distance: 6, avgHR: 130 },
+    { id: "d", date: "2026-10-11", startTime: "2026-10-11T10:00:00Z", duration: 4612, distance: 15.03, avgHR: 131 },
+  ];
+  const g = groupSessions(acts);
+  assert.deepEqual(g.map(x => x.acts.map(a => a.id)), [["c"], ["a", "b"], ["d"]], "el vespre ja és una altra sortida");
+  const ab = g[1];
+  assert.equal(ab.id, "a"); assert.equal(ab.distance, 15.31); assert.equal(ab.duration, 4465); assert.equal(ab.ascent, 287);
+  assert.equal(ab.avgHR, Math.round((142 * 3059 + 132 * 1406) / 4465)); assert.equal(ab.hrZone, 2);
+  assert.equal(g[2].distance, 15.03, "una sola activitat conserva els seus camps");
+});

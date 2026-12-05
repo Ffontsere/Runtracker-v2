@@ -193,9 +193,11 @@ export async function renderProfile(root, app) {
       h("div.stat", h("b", fmtInt(acts.length)), h("span", "sortides")),
       h("div.stat", h("b", dates.length ? String(new Date(dates[0]).getFullYear()) : "—"), h("span", "des de")),
       h("div.stat", h("b", fmtInt(pending)), h("span", "per analitzar")));
-    dataMeta.textContent = acts.length
-      ? `De ${fmtDate(dates[0])} a ${fmtDate(dates[dates.length - 1])}. Última sincronització: ${fmtAgo(sync.lastSync, now())}.`
-      : "Encara no hi ha cap sortida en aquest mòbil.";
+    dataMeta.textContent = (acts.length
+      ? `De ${fmtDate(dates[0])} a ${fmtDate(dates[dates.length - 1])}. Última sincronització: ${fmtAgo(sync.lastSync, now())}. Es fa sola en obrir l'app.`
+      : "Encara no hi ha cap sortida en aquest mòbil.");
+    const err = sync.lastError && (!sync.lastSync || sync.lastError.at > sync.lastSync) ? sync.lastError : null;
+    if (err) say(dataMsg, `La sincronització automàtica ha fallat ${fmtAgo(err.at, now())}: ${err.message}`, "warn");
     dataState = { count: acts.length, pending };
     const ps = await ensurePersistent(win.navigator);
     dataStore.textContent = persistText(ps);
@@ -268,7 +270,12 @@ export async function renderProfile(root, app) {
       await applyNotes(db); // les notes (RPE, cursa…) que hi hagi a la còpia per a les sortides noves
       if (r.added) await fillActivityWx(db, { fetchImpl, now: now(), max: 20, ...(sleep ? { sleep } : {}) }).catch(() => {}); // el temps del dia de les noves (corregeix el VO₂)
       await setSyncState(db, { lastSync: now(), lastResult: r });
-      say(dataMsg, r.added ? `${r.added === 1 ? "1 sortida nova" : fmtInt(r.added) + " sortides noves"}.` : "Ja ho tenies tot.", "ok");
+      await setSyncState(db, { lastError: null });
+      const parts = [];
+      if (r.added) parts.push(r.added === 1 ? "1 sortida nova" : fmtInt(r.added) + " sortides noves");
+      if (r.updated) parts.push(r.updated === 1 ? "1 actualitzada" : fmtInt(r.updated) + " actualitzades");
+      if (r.removed) parts.push(r.removed === 1 ? "1 treta perquè ja no és a Strava" : fmtInt(r.removed) + " tretes perquè ja no són a Strava");
+      say(dataMsg, parts.length ? parts.join(", ") + "." : "Ja ho tenies tot.", "ok");
     } catch (e) {
       say(dataMsg, e.message, "bad");
       if (e.code === "reconnect" || e.code === "not_connected") paintStrava("not_connected", e.message, "warn");

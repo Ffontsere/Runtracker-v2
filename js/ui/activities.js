@@ -1,7 +1,7 @@
 // RunTracker v2 — Sortides: llista per mesos amb les xifres del període, i el detall de cada sortida.
 
 import { h, say, fmtInt, fmtPace, fmtDur, fmtDayMonth } from "./dom.js";
-import { ZONES, sessionSummary, intensityRead, loadRead, vo2Read, efficiency, compareSimilar, weekContext, periodStats, highlights, byMonth } from "../engine/activity.js";
+import { ZONES, sessionSummary, intensityRead, loadRead, vo2Read, efficiency, compareSimilar, weekContext, periodStats, highlights, byMonth, groupSessions } from "../engine/activity.js";
 import { calcStreaks } from "../engine/performance.js";
 import { activeZoneBounds, actWx, heatPaceAdjPct, calcCardiacDrift } from "../engine/physio.js";
 import { calcFF } from "../engine/load.js";
@@ -78,12 +78,13 @@ export async function renderActivities(root, app) {
   const listBox = h("div.stack");
   const more = h("button.btn", { type: "button" }, "Mostra'n més");
   function paintList() {
-    listBox.replaceChildren(...months.slice(0, shown).map(m => h("section.card.month", { "aria-label": monthName(m.month) },
-      h("div.card-head", h("h2", monthName(m.month)), h("span.small.muted", `${m.acts.length} · ${dec(m.km)} km`)),
-      h("ul.list.acts", ...m.acts.map(a => h("li", h("a.act", { href: `#/activitats/${encodeURIComponent(a.id)}` },
-        h("div.act-main", h("span.small.muted", shortDate(a.date)), h("b", a.title || "Cursa"),
-          h("span.small.muted", [fmtPace(a.pace) + "/km", fmtDur(a.duration), a.avgHR ? a.avgHR + " ppm" : null, a.ascent ? `${a.ascent} m+` : null].filter(Boolean).join(" · "))),
-        h("div.act-side", h("b.act-km", dec(a.distance)), h("span.small.muted", "km"), zoneChip(a.hrZone)))))))));
+    // Les sortides partides (dues activitats seguides el mateix dia) surten com una sola fila.
+    listBox.replaceChildren(...months.slice(0, shown).map(m => { const sess = groupSessions(m.acts); return h("section.card.month", { "aria-label": monthName(m.month) },
+      h("div.card-head", h("h2", monthName(m.month)), h("span.small.muted", `${sess.length} ${sess.length === 1 ? "sortida" : "sortides"}, ${dec(m.km)} km`)),
+      h("ul.list.acts", ...sess.map(a => h("li", h("a.act", { href: `#/activitats/${encodeURIComponent(a.id)}` },
+        h("div.act-main", h("span.small.muted", shortDate(a.date)), h("b", a.acts.length > 1 ? `${a.title || "Cursa"}, ${a.acts.length} trams` : (a.title || "Cursa")),
+          h("span.small.muted", [fmtPace(a.pace) + "/km", fmtDur(a.duration), a.avgHR ? a.avgHR + " ppm" : null, a.ascent ? `${a.ascent} m+` : null].filter(Boolean).join(", "))),
+        h("div.act-side", h("b.act-km", dec(a.distance)), h("span.small.muted", "km"), zoneChip(a.hrZone))))))); }));
     more.hidden = shown >= months.length;
   }
   more.onclick = () => { shown += 6; app.monthsShown = shown; paintList(); };
@@ -130,6 +131,17 @@ export async function renderActivity(root, app, id) {
     h("div.stat", h("b", a.maxHR ? String(a.maxHR) : "—"), h("span", "FC màxima")),
     h("div.stat", h("b", a.trimp != null ? String(Math.round(a.trimp)) : trimpEst != null ? trimpEst + "*" : "—"), h("span", "TRIMP"))));
   if (trimpEst != null) kids.push(h("p.small.muted", "* Estimat per la distància: aquesta sortida no té FC."));
+
+  // ── Sortida partida: els altres trams del mateix entrenament ──
+  const grp = groupSessions(acts.filter(x => x.date === a.date)).find(g => g.acts.some(x => x.id === a.id));
+  if (grp && grp.acts.length > 1) {
+    const k = grp.acts.findIndex(x => x.id === a.id);
+    kids.push(h("section.card", { "aria-labelledby": "h-trams" },
+      h("div.card-head", h("h2", { id: "h-trams" }, `Tram ${k + 1} de ${grp.acts.length}`), h("span.small.muted", "mateixa sortida")),
+      h("p", `En total, ${dec(grp.distance, 2)} km en ${fmtDur(grp.duration)}` + (grp.avgHR ? ` a ${grp.avgHR} ppm de mitjana.` : ".")),
+      h("div.row", ...grp.acts.map((x, j) => j === k ? h("span.btn", { "aria-current": "true", style: "background:var(--ink);color:#fff" }, `Tram ${j + 1}, ${dec(x.distance)} km`)
+        : h("a.btn", { href: `#/activitats/${encodeURIComponent(x.id)}` }, `Tram ${j + 1}, ${dec(x.distance)} km`)))));
+  }
 
   // ── Perfil i pulsacions ──
   const prof = profileWithStripe(cachedStreams, bounds);

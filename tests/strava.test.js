@@ -2,7 +2,7 @@ import { test } from "node:test";
 import assert from "node:assert/strict";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { openDB } from "../js/data/db.js";
-import { workerClient, parseActivity, syncActivities, runBackfill, backfillQueue, pruneStreams, SyncError } from "../js/data/strava.js";
+import { workerClient, parseActivity, syncActivities, runBackfill, backfillQueue, pruneStreams, SyncError, localDate } from "../js/data/strava.js";
 import { makeStreams } from "./fixtures/make-dataset.mjs";
 import { SV } from "../js/engine/derive.js";
 
@@ -49,7 +49,7 @@ test("converteix una activitat com la v1, amb FC 176/45", () => {
   assert.equal(a.vo2conf, "low");
 });
 
-test("sincronització incremental: només curses, sense duplicats, des de l'última data menys un dia", async () => {
+test("sincronització incremental: només curses, sense duplicats, des de l'última data menys un dia o 30 dies", async () => {
   // Ja té el camp del traçat: la sincronització és incremental.
   const db = await freshDB([{ id: "strava-1", date: "2026-10-15", source: "strava", distance: 15, poly: null }]);
   const f = fakeFetch([[/athlete\/activities.*page=1/, () => [stravaRun(1, "2026-10-15"), stravaRun(2, "2026-10-17"), stravaRun(3, "2026-10-18", { sport_type: "Ride" }), stravaRun(4, "2026-10-20", { sport_type: "TrailRun" })]]]);
@@ -57,7 +57,8 @@ test("sincronització incremental: només curses, sense duplicats, des de l'últ
   assert.equal(r.fetched, 4); assert.equal(r.runs, 3); assert.equal(r.added, 2);
   assert.equal(await db.count("activities"), 3);
   const after = Number(new URL(f.calls[0]).searchParams.get("after"));
-  assert.equal(after, Math.floor(new Date("2026-10-15").getTime() / 1000) - 86400);
+  // Des de l'última data menys un dia, però mai menys de 30 dies enrere: es revisen canvis i esborrats.
+  assert.equal(after, Math.min(Math.floor(new Date("2026-10-15").getTime() / 1000) - 86400, Math.floor(NOW / 1000) - 30 * 86400));
   db.close();
 });
 
@@ -71,6 +72,32 @@ test("traçat: es desa amb la sortida, i les antigues sense traçat el reben amb
   assert.equal(a1.poly, "abc"); assert.equal(a1.rpe, 6, "no es perd res del que ja hi havia");
   assert.equal((await db.get("activities", "strava-2")).poly, "def");
   db.close();
+});
+
+test("canvis a Strava: s'actualitzen el nom i la data, i es treuen les esborrades o que ja no són curses", async () => {
+  const d = k => new Date(NOW - k * 864e5).toISOString().slice(0, 10);
+  const db = await freshDB([
+    { id: "strava-1", date: d(5), source: "strava", distance: 15, title: "Vell", poly: null, rpe: 7 },
+    { id: "strava-2", date: d(4), source: "strava", distance: 10, title: "Esborrada", poly: null },
+    { id: "strava-3", date: d(3), source: "strava", distance: 8, title: "Ara és bici", poly: null },
+    { id: "strava-4", date: d(200), source: "strava", distance: 12, title: "Antiga", poly: null },
+  ]);
+  await db.put("streams", { id: "strava-2", time: { data: [] } });
+  const f = fakeFetch([[/athlete\/activities.*page=1/, () => [stravaRun(1, d(5), { name: "Nou nom" }), stravaRun(3, d(3), { sport_type: "Ride" })]]]);
+  const r = await syncActivities({ db, worker: worker(), fetchImpl: f, now: NOW });
+  assert.equal(r.updated, 1); assert.equal(r.removed, 2);
+  const a1 = await db.get("activities", "strava-1");
+  assert.equal(a1.title, "Nou nom"); assert.equal(a1.rpe, 7);
+  assert.equal(await db.get("activities", "strava-2"), undefined);
+  assert.equal(await db.get("streams", "strava-2"), undefined, "també se'n treuen les dades segon a segon");
+  assert.equal(await db.get("activities", "strava-3"), undefined);
+  assert.ok(await db.get("activities", "strava-4"), "fora dels 30 dies no es toca res");
+  db.close();
+});
+
+test("data local: una sortida de les 23:30 és d'aquell dia, encara que Strava hi posi una «Z»", () => {
+  assert.equal(localDate({ start_date_local: "2026-12-04T23:30:00Z", start_date: "2026-12-04T22:30:00Z" }), "2026-12-04");
+  assert.equal(parseActivity(stravaRun(9, "2026-12-04", { start_date_local: "2026-12-04T23:30:00Z" }), { hrMax: 176, hrRest: 45 }, [120, 135, 150, 160]).date, "2026-12-04");
 });
 
 test("pagina fins que una pàgina té menys de 200", async () => {

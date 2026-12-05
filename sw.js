@@ -28,6 +28,7 @@ const APP_FILES = [
   "./icons/icon-maskable-512.png",
   "./icons/icon.svg",
   "./js/app.js",
+  "./js/data/autosync.js",
   "./js/data/body.js",
   "./js/data/config.js",
   "./js/data/db.js",

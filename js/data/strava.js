@@ -51,9 +51,8 @@ export function parseActivity(a, settings, bounds) {
   const dist = a.distance ? Math.round(a.distance / 10) / 100 : null;
   const dur = a.moving_time || a.elapsed_time || null;
   const avgHR = a.average_heartrate ? Math.round(a.average_heartrate) : null;
-  const d = new Date(a.start_date_local || a.start_date);
   const out = {
-    id: "strava-" + a.id, date: dateStr(d), title: a.name || "Cursa",
+    id: "strava-" + a.id, date: localDate(a), title: a.name || "Cursa",
     distance: dist, duration: dur, avgHR, maxHR: a.max_heartrate ? Math.round(a.max_heartrate) : null,
     pace: (dist && dur && dist > 0) ? dur / dist : null,
     ascent: a.total_elevation_gain ? Math.round(a.total_elevation_gain) : null,
@@ -70,6 +69,19 @@ export function parseActivity(a, settings, bounds) {
   };
   return { ...out, ...vo2ForActivity(out, settings, {}) };
 }
+
+/**
+ * Dia de la sortida en hora local. Strava dona `start_date_local` amb una «Z» al final, però és l'hora local:
+ * llegida com a UTC, una sortida de després de les 23:00 (22:00 a l'estiu) quedava al dia següent.
+ */
+export function localDate(a) {
+  const loc = a.start_date_local;
+  if (typeof loc === "string" && /^\d{4}-\d{2}-\d{2}/.test(loc)) return loc.slice(0, 10);
+  return dateStr(new Date(a.start_date));
+}
+
+/** Dies enrere que cada sincronització torna a revisar, per recollir canvis i esborrats fets a Strava. */
+export const RECHECK_DAYS = 30;
 
 const isRun = a => RUN_TYPES.includes(String(a.sport_type || a.type || "").toLowerCase());
 
@@ -88,6 +100,9 @@ export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date
   if (!full) {
     const strava = existing.filter(a => a.source === "strava");
     if (strava.length) after = Math.floor(new Date(strava.reduce((m, a) => a.date > m ? a.date : m, strava[0].date)).getTime() / 1000) - 86400;
+    // Sempre es tornen a mirar els últims 30 dies, per recollir canvis i esborrats.
+    after = Math.min(after || Infinity, Math.floor(now / 1000) - RECHECK_DAYS * 86400);
+    if (!strava.length) after = 0;
   }
   let tok = await worker.token();
   const fetched = [];
@@ -116,10 +131,17 @@ export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date
   const touched = [];
   for (const p of parsed) {
     const cur = byId.get(p.id);
-    if (cur && (cur.poly !== p.poly || cur.title !== p.title || !("poly" in cur))) touched.push({ ...cur, poly: p.poly, title: p.title });
+    if (cur && (cur.poly !== p.poly || cur.title !== p.title || cur.date !== p.date || !("poly" in cur)))
+      touched.push({ ...cur, poly: p.poly, title: p.title, date: p.date, startTime: p.startTime });
   }
+  // Esborrades a Strava, o que ja no són curses: només dins la finestra revisada (amb 2 dies de marge a la vora),
+  // on segur que Strava les hauria tornat.
+  const seenRuns = new Set(parsed.map(p => p.id));
+  const edge = dateStr(new Date(Math.max(after * 1000, now - RECHECK_DAYS * 864e5) + 2 * 864e5));
+  const removed = existing.filter(a => a.source === "strava" && a.date >= edge && a.date <= dateStr(new Date(now)) && !seenRuns.has(a.id));
   if (added.length || touched.length) await db.putMany("activities", [...added, ...touched]);
-  return { fetched: fetched.length, runs: runs.length, added: added.length, updated: touched.length };
+  for (const a of removed) { await db.delete("activities", a.id); await db.delete("streams", a.id).catch(() => {}); }
+  return { fetched: fetched.length, runs: runs.length, added: added.length, updated: touched.length, removed: removed.length };
 }
 
 /** Activitats dels últims 365 dies que encara no tenen les mètriques dels streams a la versió actual. */
