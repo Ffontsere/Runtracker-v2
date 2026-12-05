@@ -343,5 +343,13 @@ export async function renderProfile(root, app) {
     else say(stravaMsg, "No s'ha connectat: " + (app.notice.reason || "motiu desconegut") + ".", "bad");
   }
   if (app.notice && app.notice.ok && stravaState === "connected") { app.notice = null; await doSync(); }
+
+  // Versió carregada al mòbil (el nom de la còpia del service worker), per saber si ja tens l'última.
+  const ver = h("p.small.muted", { id: "app-version" }, "Versió de l'app: —");
+  root.append(h("section.pad", ver));
+  try {
+    const keys = typeof caches !== "undefined" ? (await caches.keys()).filter(k => k.startsWith("runtracker-v2-")) : [];
+    if (keys.length) ver.textContent = "Versió de l'app: " + keys.sort().at(-1).replace("runtracker-v2-", "");
+  } catch { /* sense caches */ }
   return { checkStrava, doSync };
 }
