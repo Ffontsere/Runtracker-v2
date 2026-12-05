@@ -58,15 +58,25 @@ test("primer cop: ofereix les mesures del 18/10 i calcula els índexs", async ()
 test("nova mesura i esborrar-la", async () => {
   const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 179.5 }); await B.addEntry(db, { date: "2026-10-18", weight: 70.5 }, 1); });
   root.querySelector("#b-weight").value = "70,1";
-  root.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(async () => (await B.loadBody(db)).length === 2);
   await wait(() => /Mesura desada/.test(root.textContent));
   assert.ok(root.querySelector(".spark"), "amb dues pesades surt la línia");
   root.querySelector("#b-weight").value = "700";
-  root.querySelector("form").dispatchEvent(new window.Event("submit", { cancelable: true }));
+  root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(() => /Pes ha d'estar entre 30 i 200/.test(root.textContent));
   btn(root, /^Esborra$/).click();
   await wait(async () => (await B.loadBody(db)).length === 1);
+});
+
+test("pes ràpid: un sol camp desa la pesada d'avui", async () => {
+  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 179.5 }); await B.addEntry(db, { date: "2026-10-18", weight: 70.5 }, 1); });
+  root.querySelector("#q-weight").value = "69,8";
+  root.querySelector("#q-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await wait(async () => (await B.loadBody(db)).some(e => e.weight === 69.8));
+  root.querySelector("#q-weight").value = "7";
+  root.querySelector("#q-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
+  await wait(() => /entre 30 i 200/.test(root.textContent));
 });
 
 test("l'Avui calcula la proteïna amb el pes del Cos", async () => {

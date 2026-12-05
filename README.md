@@ -19,7 +19,7 @@ index.html      l'app (GitHub Pages)
 sw.js           service worker: desa l'app en instal·lar-se; última versió amb connexió (3 s de marge), i l'app s'obre sense
 css/app.css     estil «cartell» (franges, xifres grans, nit i daurat), només clar; Overpass local a fonts/
 js/app.js       arrencada i navegació (#/avui … #/perfil)
-js/ui/          pantalles (profile.js, today.js, strength.js, body.js, activities.js, progress.js, climate.js), gràfics (chart.js), mapes, volta i perfil (maps.js) i ajudes (dom.js)
+js/ui/          pantalles (profile.js, today.js, week.js, strength.js, body.js, activities.js, progress.js, climate.js), gràfics (chart.js), mapes, volta i perfil (maps.js) i ajudes (dom.js)
 js/engine/      càlculs purs, sense pantalla ni emmagatzematge
   dates.js        dates en hora local
   load.js         TRIMP, CTL/ATL/TSB, ACWR, monotonia, projecció, recuperació, estat

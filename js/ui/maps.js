@@ -131,3 +131,27 @@ export function profileWithStripe(streams, bounds, { W = 390, H = 120, label } =
   }
   return { svg: root, lo: Math.round(lo), hi: Math.round(hi) };
 }
+
+/**
+ * Mapa de calor: totes les rutes a menys de `radiusKm` de l'inici més habitual, superposades en daurat tènue;
+ * els camins que més repeteixes queden més intensos. null si hi ha menys de 5 rutes.
+ */
+export function heatMap(acts, { W = 390, H = 360, radiusKm = 12, label } = {}) {
+  const routes = acts.filter(a => a.poly).map(a => decodePolyline(a.poly)).filter(p => p.length > 1);
+  if (routes.length < 5) return null;
+  // Inici més habitual: el de la ruta amb més inicis a menys de 500 m.
+  const home = routes.map(p => p[0]).reduce((best, s0, _, all) => {
+    const n = all.filter(x => kmBetween(x, s0) < 0.5).length;
+    return !best || n > best.n ? { p: s0, n } : best;
+  }, null).p;
+  const near = routes.filter(p => kmBetween(p[0], home) <= radiusKm);
+  const f = fitProjection(near, W, H, 18);
+  const root = svgRoot(W, H, label || `Mapa de calor de ${near.length} rutes`);
+  // Opacitat segons quantes rutes hi ha: amb poques es veu cada traçat; amb moltes, els camins repetits brillen.
+  const op = Math.max(0.06, Math.min(0.5, 3 / near.length));
+  const g = s("g", { fill: "none", stroke: GOLD, "stroke-opacity": op.toFixed(3), "stroke-width": 2.2, "stroke-linejoin": "round", "stroke-linecap": "round" });
+  for (const p of near) g.append(s("path", { d: pathD(p, f, 2) }));
+  const [hx, hy] = f(home);
+  root.append(g, s("circle", { cx: hx.toFixed(1), cy: hy.toFixed(1), r: 5, fill: "#FFFFFF" }));
+  return root;
+}

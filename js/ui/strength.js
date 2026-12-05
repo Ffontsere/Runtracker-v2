@@ -13,7 +13,7 @@ const shortDate = ds => { const [, m, d] = ds.split("-"); return `${+d}/${+m}`; 
 const UNIT = { s: "s", contactes: "contactes", reps: "reps" };
 
 // ── Cronòmetre de les aguantades (un de sol a la vegada) ──
-let timer = null, audio = null, wakeLock = null;
+let timer = null, audio = null, wakeLock = null, rest = null;
 function beep() {
   try {
     const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
@@ -84,6 +84,37 @@ export async function renderStrength(root, app) {
     root.replaceChildren(...kids);
   }
 
+  // L'última vegada que vas fer aquest moviment: data, nivell i el que vas fer a cada sèrie.
+  function lastTime(ex) {
+    const prev = [...(sessions || [])].filter(s => !s.deleted && Array.isArray(s.results))
+      .sort((a, b) => b.date.localeCompare(a.date) || (b.savedAt || 0) - (a.savedAt || 0))
+      .map(s => ({ s, r: s.results.find(r => r.pattern === ex.pattern) })).find(x => x.r);
+    if (!prev) return null;
+    const [, m, dd] = prev.s.date.split("-");
+    const what = prev.r.reps ? prev.r.reps.join(", ") + (prev.r.unit === "s" ? " s" : "") : prev.r.quality === "ok" ? "neta" : "amb molèstia";
+    const lvl = prev.r.level !== ex.level ? `, nivell ${prev.r.level + 1}` : "";
+    return h("p.small", h("b", `L'última vegada (${+dd}/${+m}${lvl}): `), what);
+  }
+
+  // Descans entre sèries: compte enrere, amb un avís sonor al final. Només un alhora.
+  function restButton(ex) {
+    const secs = ex.iso ? 60 : 90;
+    const label = n => `Descans ${Math.floor(n / 60)}:${String(n % 60).padStart(2, "0")}`;
+    const b = h("button.btn.rest", { type: "button" }, label(secs));
+    b.onclick = () => {
+      if (rest && rest.btn === b) { clearInterval(rest.iv); rest = null; b.textContent = label(secs); b.classList.remove("on"); return; }
+      if (rest) { clearInterval(rest.iv); rest.btn.textContent = rest.label; rest.btn.classList.remove("on"); }
+      const t0 = Date.now();
+      rest = { btn: b, label: label(secs), iv: setInterval(() => {
+        const left = secs - Math.floor((Date.now() - t0) / 1000);
+        if (left <= 0) { clearInterval(rest.iv); rest = null; b.textContent = "Descans fet: següent sèrie"; b.classList.remove("on"); beep(); return; }
+        b.textContent = label(left);
+      }, 250) };
+      b.classList.add("on");
+    };
+    return b;
+  }
+
   function exerciseCard(ex) {
     const card = h("article.card.ex", { dataset: { pattern: ex.pattern } });
     const fill = () => {
@@ -96,8 +127,9 @@ export async function renderStrength(root, app) {
             h("div.ladder", { "aria-hidden": "true" }, ...lad.levels.map((_, i) => h("i", { class: i < ex.level ? "done" : i === ex.level ? "now" : "" })))),
           h("span.lvl", `Nivell ${ex.level + 1} de ${ex.levels}`)),
         h("details", h("summary", "Com es fa"), h("p.small", ex.cue)),
-        h("p.small.muted", `${ex.sets} sèries · rang `, h("b", rangeLabel(ex)),
-          ex.rirTarget != null ? [" · deixa'n ", h("b", ex.rirTarget === 3 ? "3" : "1 o 2"), " de marge"] : " · sense fracàs, tècnica neta"),
+        h("p.small.muted", `${ex.sets} sèries, rang `, h("b", rangeLabel(ex)),
+          ex.rirTarget != null ? [", deixa'n ", h("b", ex.rirTarget === 3 ? "3" : "1 o 2"), " de marge"] : ", sense fracàs, tècnica neta"),
+        lastTime(ex),
       ];
       if (ex.plyo) {
         parts.push(h("div.row", h("span.small.muted", "Com ha anat?"),
@@ -135,6 +167,7 @@ export async function renderStrength(root, app) {
           h("div.seg.wide", { role: "group", "aria-label": "Marge a l'última sèrie" },
             ...[0, 1, 2, 3, 4].map(v => h("button", { type: "button", "aria-pressed": String(d.rir === v),
               onclick: () => { d.rir = d.rir === v ? null : v; persist(); fill(); } }, ex.iso ? ["Res", "5 s", "10 s", "15 s", "20 s+"][v] : v === 4 ? "4+" : String(v))))));
+        parts.push(restButton(ex));
         parts.push(h("label.check", h("input", { type: "checkbox", checked: !!d.pain, onchange: e => { d.pain = e.target.checked; persist(); } }), " He notat molèstia"));
       }
       card.replaceChildren(...parts);

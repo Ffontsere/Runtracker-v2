@@ -16,6 +16,7 @@ import { SESSIONS, fatigueState } from "../engine/strength.js";
 import { activeZoneBounds } from "../engine/physio.js";
 import { weekKey } from "../engine/dates.js";
 import { routeMap, weekLap, profileWithStripe } from "./maps.js";
+import { alerts, planWeek, planToICS, polarization } from "../engine/insights.js";
 
 const TONE = { fresc: "ok", assimilant: "ok", carregat: "warn", sobrecarregat: "bad" };
 const dec = (n, d = 1) => n == null ? "—" : n.toLocaleString("ca-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
@@ -68,6 +69,16 @@ export async function renderToday(root, app) {
         h("div.stat", h("b", dec(s.ctl)), h("span", "Fitness (CTL)"))),
       s.ctlDelta28 == null ? null : h("p.small.muted", `El fitness ${s.ctlDelta28 > 0 ? "puja" : s.ctlDelta28 < 0 ? "baixa" : "es manté"}: ${sign(s.ctlDelta28) || "0"} en les últimes 4 setmanes.`)));
   }
+
+  // ── Avisos ──
+  const fcCache = await db.getKV("wxfc");
+  const pain = acts.filter(a => Array.isArray(a.pain) && a.pain.length).map(a => ({ date: a.date, where: a.pain.join(", ") }))
+    .sort((x, y) => y.date.localeCompare(x.date));
+  const nsA = nextSession(sessions, settings, now);
+  const al = alerts({ acts, now, settings, sessions, strengthDue: nsA.due && !nsA.doneToday, forecast: fcCache ? fcCache.hours : null, pain });
+  if (al.length) root.append(h("section.card", { "aria-labelledby": "h-alerts" },
+    h("h2", { id: "h-alerts" }, al.length === 1 ? "Avís" : "Avisos"),
+    h("ul.list", ...al.map(x => h("li", h("p", { class: "alert " + x.tone }, x.text))))));
 
   // ── Recuperació (Garmin) ──
   // Opcional: només surt si l'Action de Garmin ha deixat dades. Es pinta amb el que hi ha al mòbil i, en segon pla,
@@ -127,6 +138,7 @@ export async function renderToday(root, app) {
 
   // ── Setmana ──
   const w = s.week;
+  const pol = polarization({ acts, now }, 1)[0];
   const wk0 = weekKey(dateStr(new Date(now)));
   const weekRuns = acts.filter(a => a.date >= wk0 && a.date <= dateStr(new Date(now)))
     .sort((x, y) => (x.startTime || x.date).localeCompare(y.startTime || y.date)).map(a => a.distance || 0);
@@ -139,7 +151,30 @@ export async function renderToday(root, app) {
       h("div.lap-left", h("b", w.km >= w.target ? "Feta" : dec(Math.round((w.target - w.km) * 10) / 10)),
         h("span.small", w.km >= w.target ? "objectiu de la setmana assolit" : "km per tancar la volta"))) : null,
     w.target ? h("div.progress", { role: "progressbar", "aria-valuenow": Math.min(100, w.pct), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Quilòmetres de la setmana", hidden: true },
-      h("i", { style: `width:${Math.min(100, w.pct)}%` })) : null));
+      h("i", { style: `width:${Math.min(100, w.pct)}%` })) : null,
+    pol.pctEasy == null || pol.exactShare < 0.5 ? null : h("p.small", { class: "small " + (pol.ok ? "" : "warn-text") },
+      `${pol.pctEasy} % del temps a Z1–Z2` + (pol.ok ? ", com toca (80/20)." : ": massa intensitat per a l'objectiu del 80 % fàcil.")),
+    h("a.small", { href: "#/setmana" }, "Resum de la setmana")));
+
+  // ── Planificador: la resta de la setmana ──
+  const plan = planWeek({ acts, settings, now });
+  if (plan.days.length) {
+    const TYPE = { long: "Llarga", quality: "Qualitat", easy: "Rodatge fàcil" };
+    const dayName = ds => new Date(ds + "T12:00:00").toLocaleDateString("ca-ES", { weekday: "long" });
+    const ics = h("button.btn", { type: "button" }, "Afegeix-ho al calendari");
+    ics.onclick = () => {
+      const url = URL.createObjectURL(new Blob([planToICS(plan, { now })], { type: "text/calendar" }));
+      const a = h("a", { href: url, download: "runtracker-setmana.ics" }); document.body.append(a); a.click(); a.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 5000);
+    };
+    root.append(h("section.card", { "aria-labelledby": "h-plan" },
+      h("div.card-head", h("h2", { id: "h-plan" }, "La resta de la setmana"), h("span.small.muted", `falten ${dec(plan.remaining)} km`)),
+      h("ul.list", ...plan.days.map(d => h("li", h("div.li",
+        h("div", h("b", dayName(d.date).replace(/^./, c => c.toUpperCase())), h("span.small.muted", " " + TYPE[d.type] + (d.type === "quality" ? ": 4 × 4 min a Z4" : ""))),
+        h("b.num", `${dec(d.km)} km`))))),
+      h("p.small.muted", "Repartit entre els dies que acostumes a córrer. La llarga, el seu dia; la qualitat, si toca pel pla de VO₂max."),
+      h("div.row", ics)));
+  }
 
   // ── Darrera sortida: perfil i franja de pulsacions ──
   if (s.last) {

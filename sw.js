@@ -48,6 +48,7 @@ const APP_FILES = [
   "./js/engine/derive.js",
   "./js/engine/easy.js",
   "./js/engine/geo.js",
+  "./js/engine/insights.js",
   "./js/engine/load.js",
   "./js/engine/performance.js",
   "./js/engine/physio.js",
@@ -67,6 +68,7 @@ const APP_FILES = [
   "./js/ui/progress.js",
   "./js/ui/strength.js",
   "./js/ui/today.js",
+  "./js/ui/week.js",
 ];
 
 self.addEventListener("install", e => e.waitUntil((async () => {

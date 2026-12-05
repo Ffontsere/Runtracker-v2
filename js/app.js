@@ -13,6 +13,7 @@ import { h, fmtInt } from "./ui/dom.js";
 import { syncAll } from "./data/sync.js";
 import { ensurePersistent } from "./data/storage.js";
 import { autoSync } from "./data/autosync.js";
+import { renderWeek } from "./ui/week.js";
 
 export const ROUTES = {
   avui: { title: "Avui", note: "Estat de forma, càrrega i què toca avui." },
@@ -21,6 +22,7 @@ export const ROUTES = {
   forca: { title: "Força", note: "Sessions a casa amb escales d'exercicis i isomètrics." },
   cos: { title: "Cos", note: "Pes, cintura i proteïna." },
   clima: { title: "Clima", note: "Les millors hores per córrer avui i demà." },
+  setmana: { title: "Resum de la setmana" },
   perfil: { title: "Perfil" },
 };
 
@@ -79,6 +81,7 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     }
     if (name === "progres") return renderProgress(root, progState);
     if (name === "clima") return renderClimate(root, wxState);
+    if (name === "setmana") return renderWeek(root, { db, now }, param);
     placeholder(root, name, await db.count("activities"));
   }
   win.addEventListener("hashchange", e => {

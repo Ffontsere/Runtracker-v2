@@ -11,6 +11,8 @@ import { strengthDaily } from "../engine/schedule.js";
 import { getSettings } from "../data/config.js";
 import { loadStrength } from "../data/strength.js";
 import { recalcAll } from "../data/recalc.js";
+import { polarization, yearGrid, vo2Plan } from "../engine/insights.js";
+import { calcFF, ffNow } from "../engine/load.js";
 
 const dec = (n, d = 1) => n == null ? "—" : Number(n).toLocaleString("ca-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 const sign = n => n == null ? "—" : (n > 0 ? "+" : n < 0 ? "−" : "") + dec(Math.abs(n));
@@ -41,7 +43,7 @@ export async function renderProgress(root, app) {
   const paint = () => {
     const sub = app.sub || "forma";
     tabs.replaceChildren(...SUBS.map(([k, l]) => h("button", { type: "button", role: "tab", "aria-selected": String(k === sub), "aria-pressed": String(k === sub), onclick: () => { app.sub = k; paint(); } }, l)));
-    body.replaceChildren(...(sub === "forma" ? forma(ctx) : sub === "rendiment" ? rendiment(ctx) : fisio(ctx, app)));
+    body.replaceChildren(headline(sub, ctx), ...(sub === "forma" ? forma(ctx) : sub === "rendiment" ? rendiment(ctx) : fisio(ctx, app)));
   };
   root.replaceChildren(head, tabs, body);
   app.repaint = () => renderProgress(root, app);
@@ -116,6 +118,7 @@ function forma(ctx) {
     h("ul.bullets", ...br.concl.map(c => h("li", c))),
     lr ? h("p.small.muted", `Resposta a la càrrega: correlació ${dec(lr.r, 2)} entre el volum de 4 setmanes i l'eficiència de les 4 següents (${lr.n} punts). ` +
       (lr.r > 0.3 ? "Quan puges volum, l'eficiència acaba millorant." : lr.r < -0.3 ? "Quan puges volum, l'eficiència empitjora: pot ser fatiga." : "Encara no hi ha una relació clara.")) : null));
+  out.push(polarCard(ctx), yearCard(ctx));
   return out;
 }
 
@@ -190,6 +193,7 @@ function fisio(ctx, app) {
   out.push(eff);
 
   out.push(zonesCard(ctx, app));
+  out.splice(1, 0, vo2PlanCard(ctx));
   return out;
 }
 
@@ -247,3 +251,60 @@ function zonesCard(ctx, app) {
 }
 
 const dateFromAgo = (now, ago) => { const d = new Date(now - ago * 864e5); return d.toISOString().slice(0, 10); };
+
+
+// ─────────────── Titular de cada apartat ───────────────
+function headline(sub, ctx) {
+  let text = "";
+  if (sub === "forma") {
+    const ff = calcFF(ctx), fn = ffNow(ff), past = ff.length > 29 ? ff[ff.length - 30] : null;
+    if (fn && past) { const d = fn.ctl - past.ctl; text = `El fitness ${d > 0.5 ? "puja" : d < -0.5 ? "baixa" : "es manté"}: ${sign(d)} en 4 setmanes, ara ${dec(fn.ctl)}.`; }
+  } else if (sub === "rendiment") {
+    const pb = personalBests(ctx, 365, ctx.now);
+    const k = pb["10 km"] ? "10 km" : pb["5 km"] ? "5 km" : null;
+    if (k) text = `Millor ${k} dels últims 12 mesos: ${fmtDur(pb[k].time)}` + (pb[k].src === "esforç" ? ", dins d'una sortida." : ".");
+  } else {
+    const vp = vo2Plan(ctx);
+    if (vp.current != null) text = `VO₂max ${dec(vp.current)}` + (vp.trend != null ? `, ${sign(vp.trend)} en 12 setmanes.` : ".");
+  }
+  return text ? h("p.lead", text) : h("span");
+}
+
+// ─────────────── Control 80/20 ───────────────
+function polarCard(ctx) {
+  const ws = polarization(ctx, 8);
+  const withData = ws.filter(w => w.pctEasy != null);
+  const avg = withData.length ? Math.round(withData.reduce((s, w) => s + w.pctEasy, 0) / withData.length) : null;
+  return h("section.card", { "aria-labelledby": "h-pol" },
+    h("div.card-head", h("h2", { id: "h-pol" }, "Fàcil i intens (80/20)"), h("span.small.muted", "8 setmanes")),
+    avg == null ? h("p.small.muted", "Encara no hi ha prou dades.") : h("p.big", h("b", `${avg} %`), h("span.muted", " del temps a Z1–Z2")),
+    h("div.pol", { role: "img", "aria-label": "Percentatge de temps fàcil per setmana" },
+      ...ws.map(w => h("div.pol-row",
+        h("span.small.muted", dm(w.week)),
+        w.pctEasy == null ? h("span.pol-bar") : h("span.pol-bar", h("i", { style: `flex:${w.easy || 0.001};background:var(--z2)` }), h("i", { style: `flex:${w.hard || 0.001};background:var(--z4)` })),
+        h("b", { class: w.ok === false ? "t-warn" : "" }, w.pctEasy == null ? "—" : w.pctEasy + " %")))),
+    h("p.small.muted", "Verd, minuts a Z1–Z2; taronja, a Z3 o més. L'objectiu és un 80 % fàcil; per sota del 75 % surt en taronja." +
+      (withData.some(w => w.exactShare < 0.5) ? " Les setmanes amb poques sortides analitzades segon a segon són una estimació: cada sortida compta sencera a la zona de la seva FC mitjana." : "")));
+}
+
+// ─────────────── Calendari de l'any ───────────────
+function yearCard(ctx) {
+  const year = new Date(ctx.now).getFullYear();
+  const g = yearGrid(ctx.acts, year);
+  const shade = km => km <= 0 ? "var(--line)" : km < 8 ? "#BFE3DA" : km < 15 ? "#5FC2AE" : km < 21 ? "#1B8F7A" : "#0E4744";
+  return h("section.card", { "aria-labelledby": "h-year" },
+    h("div.card-head", h("h2", { id: "h-year" }, `El ${year}`), h("span.small.muted", `${fmtInt(g.days)} dies, ${fmtInt(Math.round(g.total))} km`)),
+    h("div.yeargrid", { role: "img", "aria-label": `Calendari del ${year}: ${g.days} dies amb sortida` },
+      ...g.weeks.map(wk => h("div.yg-week", ...wk.map(d => h("i", d ? { style: `background:${shade(d.km)}`, title: d.km ? `${dm(d.date)}: ${dec(d.km)} km` : dm(d.date) } : { style: "visibility:hidden" }))))),
+    h("p.small.muted", "Cada quadrat és un dia, de dilluns (a dalt) a diumenge; com més fosc, més km."));
+}
+
+// ─────────────── Pla de VO₂max ───────────────
+function vo2PlanCard(ctx) {
+  const vp = vo2Plan(ctx);
+  return h("section.card.dark", { "aria-labelledby": "h-vo2plan" },
+    h("div.card-head", h("h2", { id: "h-vo2plan" }, "Pla per pujar el VO₂max"), h("span.small.muted", `${vp.weeks8} de 8 setmanes amb qualitat`)),
+    h("p", vp.tooTired ? "Ara no: la càrrega és alta. Primer recupera." : vp.due ? "Aquesta setmana toca la sessió de qualitat." : vp.since != null ? `Última sessió de qualitat fa ${vp.since} dies: fins a la setmana que ve, rodatges fàcils.` : "Encara no hi ha cap sessió de qualitat registrada."),
+    h("p.small.muted", "Sessió: " + vp.session + ". Una per setmana; la resta, fàcil."),
+    vp.trend == null ? null : h("p.small", { style: "color:var(--gold);font-weight:800" }, `VO₂max ${dec(vp.current)} (${sign(vp.trend)} en 12 setmanes).`));
+}

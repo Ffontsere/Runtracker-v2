@@ -11,7 +11,9 @@ import { loadStrength } from "../data/strength.js";
 import { setNote } from "../data/notes.js";
 import { workerClient, activityStreams } from "../data/strava.js";
 import { syncSoon } from "../data/sync.js";
-import { routeMap, routeThumb, profileWithStripe, ZONE_COLORS } from "./maps.js";
+import { routeMap, routeThumb, profileWithStripe, heatMap, ZONE_COLORS } from "./maps.js";
+import { sameRoute, isQuality } from "../engine/insights.js";
+import { PAIN_SPOTS } from "../data/notes.js";
 
 const dec = (n, d = 1) => n == null ? "—" : Number(n).toLocaleString("ca-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 export { fmtPace, fmtDur } from "./dom.js";
@@ -72,8 +74,23 @@ export async function renderActivities(root, app) {
   paintPeriod();
   root.append(periodBox);
 
+  // ── Els teus camins: mapa de calor ──
+  const heat = heatMap(acts, { label: "Mapa de calor de les teves rutes al voltant de casa" });
+  if (heat) root.append(h("section.card.dark.bleed", { "aria-labelledby": "h-heat" },
+    h("div.pad.card-head", h("h2", { id: "h-heat" }, "Els teus camins"), h("span.small.muted", "com més intens, més hi passes")),
+    h("div.profile", { style: "margin:0" }, heat)));
+
+  // ── Filtres ──
+  const FILTERS = [["totes", "Totes", () => true], ["llargues", "Llargues", a => (a.distance || 0) >= 18],
+    ["desnivell", "Desnivell", a => a.distance && (a.ascent || 0) / a.distance >= 25], ["qualitat", "Qualitat", isQuality]];
+  const filt = app.filter || "totes";
+  root.append(h("div.seg.wide.filters", { role: "group", "aria-label": "Filtre" }, ...FILTERS.map(([k, l]) =>
+    h("button", { type: "button", "aria-pressed": String(k === filt), onclick: () => { app.filter = k; app.monthsShown = 3; renderActivities(root, app); } }, l))));
+
   // ── Llista per mesos ──
-  const months = byMonth(acts);
+  const fpass = (FILTERS.find(f => f[0] === filt) || FILTERS[0])[2];
+  const months = byMonth(acts.filter(fpass));
+  if (!months.length) root.append(h("section.card.empty", h("p", "Cap sortida amb aquest filtre.")));
   let shown = app.monthsShown || 3;
   const listBox = h("div.stack");
   const more = h("button.btn", { type: "button" }, "Mostra'n més");
@@ -172,7 +189,27 @@ export async function renderActivity(root, app, id) {
     h("p.small.muted", "Sensacions"),
     h("div.seg.wide", { role: "group", "aria-label": "Sensacions" }, ...["Molt dur", "Dur", "Normal", "Bé", "Genial"].map((l, k) =>
       h("button", { type: "button", "aria-pressed": String(a.feel === k + 1), onclick: () => save({ feel: a.feel === k + 1 ? null : k + 1 }) }, l))),
+    h("p.small.muted", "Molèsties: on t'ha fet mal? (surt com a avís a Avui durant 3 dies)"),
+    h("div.chips", { role: "group", "aria-label": "Molèsties" }, ...PAIN_SPOTS.map(p => {
+      const on = Array.isArray(a.pain) && a.pain.includes(p);
+      return h("button", { type: "button", "aria-pressed": String(on), onclick: () => save({ pain: on ? a.pain.filter(x => x !== p) : [...(a.pain || []), p] }) }, p);
+    })),
     noteMsg));
+
+  // ── Ruta habitual: les altres passades ──
+  const same = sameRoute(a, acts);
+  if (same.length) {
+    const rows = [{ id: a.id, date: a.date, pace: a.pace, avgHR: a.avgHR, eff: efficiency(a) }, ...same].sort((x, y) => y.date.localeCompare(x.date)).slice(0, 8);
+    const best = [a, ...acts.filter(x => same.some(r => r.id === x.id))].filter(x => x.pace).sort((x, y) => x.pace - y.pace)[0];
+    kids.push(h("section.card", { "aria-labelledby": "h-route" },
+      h("div.card-head", h("h2", { id: "h-route" }, "Ruta habitual"), h("span.small.muted", `${same.length + 1} passades`)),
+      h("p.small", best && best.id === a.id ? "És la passada més ràpida per aquesta ruta." : best ? `La més ràpida, el ${fmtDayMonth(best.date)} a ${fmtPace(best.pace)}/km.` : ""),
+      h("table.tbl", h("thead", h("tr", h("th", "Dia"), h("th", "Ritme"), h("th", "FC"), h("th", "s/ppm"))),
+        h("tbody", ...rows.map(r => h("tr", { class: r.id === a.id ? "me" : "" },
+          h("td", r.id === a.id ? "Aquesta" : h("a", { href: `#/activitats/${encodeURIComponent(r.id)}` }, fmtDayMonth(r.date))),
+          h("td", r.pace ? fmtPace(r.pace) : "—"), h("td", r.avgHR ? String(r.avgHR) : "—"), h("td", r.eff ? dec(r.eff, 2) : "—"))))),
+      h("p.small.muted", "Mateix inici, distància semblant (±8 %) i mateix recorregut. Menys segons per pulsació és més eficient.")));
+  }
 
   // ── Detalls ──
   const wx = actWx(a, tempCache);
@@ -280,6 +317,8 @@ export async function renderActivity(root, app, id) {
   paintAdv(cachedStreams);
   if (!cachedStreams && a.source === "strava") {
     const b = h("button.btn", { type: "button" }, "Carrega-les de Strava");
+    // Amb connexió i Strava configurat, es baixen soles en obrir el detall; el botó queda per si falla.
+    getWorkerConfig(db).then(cfg => { if (cfg && cfg.appKey && (typeof navigator === "undefined" || navigator.onLine !== false) && !app.noAutoStreams) b.click(); }).catch(() => {});
     b.onclick = async () => {
       b.disabled = true; say(advMsg, "Baixant de Strava…");
       try {

@@ -58,6 +58,22 @@ export async function renderBody(root, app) {
       h("p", `El 18 d'octubre em vas donar: ${fmt(FIRST_ENTRY.weight)} kg, cintura ${fmt(FIRST_ENTRY.waist)} cm, coll ${FIRST_ENTRY.neck} cm, maluc ${FIRST_ENTRY.hip} cm i ${fmt(FIRST_ENTRY.scaleFat)} % de greix a la bàscula` + (height ? "." : `, amb una alçada de ${fmt(FIRST_HEIGHT)} cm.`)),
       msg, h("div.row", b)));
   } else {
+    // Registre ràpid: el pes d'avui, un sol camp. La resta de mesures, al formulari complet de sota.
+    const qIn = h("input.input", { id: "q-weight", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "70,5" });
+    const qMsg = h("div.msg");
+    const qBtn = h("button.btn.primary", { type: "submit" }, "Desa el pes");
+    const already = entries.some(e => e.date === today && e.weight != null);
+    root.append(h("form.card.quick", { novalidate: true, "aria-labelledby": "h-quick", onsubmit: async ev => {
+      ev.preventDefault();
+      const v = +qIn.value.replace(",", ".");
+      if (!(v >= 30 && v <= 200)) return say(qMsg, "Escriu el pes en kg, entre 30 i 200.", "bad");
+      qBtn.disabled = true;
+      try { await addEntry(db, { date: today, weight: v }); sync(); await again(); }
+      catch (e) { say(qMsg, e.message, "bad"); qBtn.disabled = false; }
+    } },
+      h("div.card-head", h("h2", { id: "h-quick" }, "Pes d'avui"), already ? h("span.status.ok", "Fet") : null),
+      h("div.with-btn", h("div.unit", { style: "flex:1" }, qIn, h("span", "kg")), qBtn),
+      h("label", { for: "q-weight", class: "small muted" }, "Al matí, en dejú."), qMsg));
     const r = bodySummary(entries, { height, sex }, today);
     if (r.signal) root.append(h("p.msg.warn", r.signal.text));
     const tr = r.trend;
