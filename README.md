@@ -16,8 +16,8 @@ Redisseny de RunTracker: mòduls JavaScript sense compilació, motor de càlculs
 
 ```
 index.html      l'app (GitHub Pages)
-sw.js           service worker: sempre l'última versió amb connexió, i l'app s'obre sense
-css/app.css     estil comú, clar i fosc
+sw.js           service worker: desa l'app en instal·lar-se; última versió amb connexió (3 s de marge), i l'app s'obre sense
+css/app.css     estil comú, només clar; fonts locals a fonts/
 js/app.js       arrencada i navegació (#/avui … #/perfil)
 js/ui/          pantalles (profile.js, today.js, strength.js, body.js, activities.js, progress.js, climate.js), gràfics (chart.js) i ajudes (dom.js)
 js/engine/      càlculs purs, sense pantalla ni emmagatzematge

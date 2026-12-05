@@ -11,6 +11,7 @@ import { renderProgress } from "./ui/progress.js";
 import { renderClimate } from "./ui/climate.js";
 import { h, fmtInt } from "./ui/dom.js";
 import { syncAll } from "./data/sync.js";
+import { ensurePersistent } from "./data/storage.js";
 
 export const ROUTES = {
   avui: { title: "Avui", note: "Estat de forma, càrrega i què toca avui." },
@@ -92,6 +93,8 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
 
 if (typeof window !== "undefined" && !window.__RT_TEST__) {
   start().catch(e => console.error(e));
+  // Que Chrome no esborri les dades si el mòbil va just d'espai. El Perfil diu si s'ha concedit.
+  ensurePersistent().then(r => { if (!r.persisted) console.warn("Emmagatzematge no protegit", r); });
   // Service worker: sempre l'última versió si hi ha connexió, i l'app s'obre sense connexió.
   if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.error("Service worker:", e));
 }

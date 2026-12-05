@@ -10,6 +10,7 @@ import { strengthDays, DOW_NAMES } from "../engine/schedule.js";
 import { syncAll, syncSoon } from "../data/sync.js";
 import { applyNotes } from "../data/notes.js";
 import { fillActivityWx } from "../data/weather.js";
+import { ensurePersistent, persistText } from "../data/storage.js";
 
 /**
  * @param {HTMLElement} root
@@ -52,11 +53,12 @@ export async function renderProfile(root, app) {
   // ─────────────── Dades ───────────────
   const dataStats = h("div.stats");
   const dataMeta = h("p.small.muted");
+  const dataStore = h("p.small.muted");
   const dataMsg = h("div.msg");
   const dataActions = h("div.stack");
   root.append(h("section.card", { "aria-labelledby": "h-data" },
     h("div.card-head", h("h2", { id: "h-data" }, "Dades")),
-    dataStats, dataMeta, dataMsg, dataActions));
+    dataStats, dataMeta, dataStore, dataMsg, dataActions));
 
   // ─────────────── Fisiologia ───────────────
   const physMsg = h("div.msg");
@@ -195,6 +197,9 @@ export async function renderProfile(root, app) {
       ? `De ${fmtDate(dates[0])} a ${fmtDate(dates[dates.length - 1])}. Última sincronització: ${fmtAgo(sync.lastSync, now())}.`
       : "Encara no hi ha cap sortida en aquest mòbil.";
     dataState = { count: acts.length, pending };
+    const ps = await ensurePersistent(win.navigator);
+    dataStore.textContent = persistText(ps);
+    dataStore.className = "small " + (ps.persisted ? "muted" : "warn-text");
     paintDataActions();
   }
 

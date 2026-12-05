@@ -1,30 +1,115 @@
 // RunTracker v2 — service worker.
-// Xarxa primer, i revalidant sempre: si hi ha connexió, l'app és sempre l'última versió publicada
-// (GitHub Pages diu als navegadors que guardin els fitxers 10 minuts). Sense connexió, la còpia desada.
-// Només els fitxers de l'app: Strava, el Worker i Open-Meteo no passen per aquí.
+// - En instal·lar-se desa tota l'app: s'obre sense connexió des de la primera vegada.
+// - Amb connexió, l'última versió publicada (GitHub Pages diu als navegadors que guardin els fitxers 10 minuts,
+//   per això es pregunta amb "no-cache"). Si la xarxa triga més de 3 s i hi ha còpia desada, s'obre la còpia
+//   i la versió nova es desa en segon pla per a la pròxima vegada. Després d'un retard, 20 s sense esperar la xarxa.
+// - Només els fitxers de l'app: Strava, el Worker i Open-Meteo no passen per aquí.
+// Quan afegeixis un fitxer a l'app, afegeix-lo a APP_FILES (tests/sw.test.js ho comprova).
 
 const CACHE = "runtracker-v2";
+const NET_TIMEOUT = 3000;
 
-self.addEventListener("install", () => self.skipWaiting());
+const APP_FILES = [
+  "./",
+  "./index.html",
+  "./manifest.json",
+  "./css/app.css",
+  "./fonts/barlow-condensed-latin-500-normal.woff2",
+  "./fonts/barlow-condensed-latin-600-normal.woff2",
+  "./fonts/barlow-condensed-latin-700-normal.woff2",
+  "./fonts/ibm-plex-sans-latin-400-normal.woff2",
+  "./fonts/ibm-plex-sans-latin-500-normal.woff2",
+  "./fonts/ibm-plex-sans-latin-600-normal.woff2",
+  "./icons/apple-touch-icon.png",
+  "./icons/favicon-48.png",
+  "./icons/icon-192.png",
+  "./icons/icon-512.png",
+  "./icons/icon-maskable-192.png",
+  "./icons/icon-maskable-512.png",
+  "./icons/icon.svg",
+  "./js/app.js",
+  "./js/data/body.js",
+  "./js/data/config.js",
+  "./js/data/db.js",
+  "./js/data/garmin.js",
+  "./js/data/migrate.js",
+  "./js/data/notes.js",
+  "./js/data/recalc.js",
+  "./js/data/storage.js",
+  "./js/data/strava.js",
+  "./js/data/strength.js",
+  "./js/data/sync.js",
+  "./js/data/weather.js",
+  "./js/engine/activity.js",
+  "./js/engine/body.js",
+  "./js/engine/climate.js",
+  "./js/engine/dates.js",
+  "./js/engine/derive.js",
+  "./js/engine/easy.js",
+  "./js/engine/load.js",
+  "./js/engine/performance.js",
+  "./js/engine/physio.js",
+  "./js/engine/progress.js",
+  "./js/engine/schedule.js",
+  "./js/engine/strength.js",
+  "./js/engine/today.js",
+  "./js/engine/weather.js",
+  "./js/engine/wellness.js",
+  "./js/ui/activities.js",
+  "./js/ui/body.js",
+  "./js/ui/chart.js",
+  "./js/ui/climate.js",
+  "./js/ui/dom.js",
+  "./js/ui/profile.js",
+  "./js/ui/progress.js",
+  "./js/ui/strength.js",
+  "./js/ui/today.js",
+];
+
+self.addEventListener("install", e => e.waitUntil((async () => {
+  const cache = await caches.open(CACHE);
+  // Un per un: si en falla algun, la resta queda desada i l'error es veu a la consola.
+  const results = await Promise.allSettled(APP_FILES.map(f => cache.add(new Request(f, { cache: "reload" }))));
+  const failed = APP_FILES.filter((f, i) => results[i].status === "rejected");
+  if (failed.length) console.error("Service worker: no s'han pogut desar", failed);
+  await self.skipWaiting();
+})()));
+
 self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+
+const wait = ms => new Promise(r => setTimeout(r, ms));
+// Quan una petició supera el marge, la xarxa es dona per lenta uns segons: la resta de fitxers d'aquesta
+// obertura surten directament de la còpia (si no, els 3 s se sumarien a cada nivell d'imports).
+const SLOW_FOR = 20000;
+let slowUntil = 0;
+
+async function cached(cache, req) {
+  const hit = await cache.match(req, { ignoreSearch: true });
+  if (hit || req.mode !== "navigate") return hit;
+  return cache.match(new URL("./", self.registration.scope).href);
+}
 
 self.addEventListener("fetch", e => {
   const req = e.request;
   if (req.method !== "GET") return;
   const url = new URL(req.url);
   if (url.origin !== self.location.origin || !url.pathname.startsWith(new URL(self.registration.scope).pathname)) return;
+
+  // "no-cache" = pregunta al servidor si ha canviat (ETag); si no, és una resposta curta.
+  const fresh = fetch(req, { cache: "no-cache" }).then(async res => {
+    if (res.ok) await (await caches.open(CACHE)).put(req, res.clone());
+    return res;
+  });
+  // La còpia nova s'acaba de desar encara que ja s'hagi respost amb la vella.
+  e.waitUntil(fresh.catch(err => console.warn("Service worker: sense xarxa per a", url.pathname, err.message)));
+
   e.respondWith((async () => {
-    const cache = await caches.open(CACHE);
-    try {
-      // "no-cache" = pregunta al servidor si ha canviat (ETag); si no, és una resposta curta.
-      const res = await fetch(req, { cache: "no-cache" });
-      if (res.ok) cache.put(req, res.clone());
-      return res;
-    } catch (err) {
-      const hit = await cache.match(req, { ignoreSearch: true });
-      if (hit) return hit;
-      if (req.mode === "navigate") { const idx = await cache.match(new URL("./", self.registration.scope).href); if (idx) return idx; }
-      throw err;
-    }
+    const hit = await cached(await caches.open(CACHE), req);
+    if (!hit) return fresh; // res desat: s'espera la xarxa, i si falla, l'error arriba a l'app
+    if (Date.now() < slowUntil) return hit;
+    return Promise.race([
+      fresh.then(res => (res.ok ? res : hit), () => hit),
+      wait(NET_TIMEOUT).then(() => { slowUntil = Date.now() + SLOW_FOR; return hit; }),
+    ]);
   })());
 });
