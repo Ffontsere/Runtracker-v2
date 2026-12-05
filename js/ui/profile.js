@@ -235,7 +235,7 @@ export async function renderProfile(root, app) {
       kids.push(importBlock);
       if (connected) kids.push(h("p.small.muted", "O baixa-ho tot directament de Strava:"), h("div.row", syncBtn));
     }
-    dataActions.replaceChildren(...kids);
+    dataActions.replaceChildren(...kids.filter(Boolean));
   }
 
   async function doImport(v1) {

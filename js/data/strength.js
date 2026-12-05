@@ -32,14 +32,16 @@ export async function finishSession(db, { type, state, ctx, draft, minutes, rpe,
     const d = draftFor(draft, type, ex);
     if (ex.plyo && !d.quality) throw new Error(`Marca com ha anat: ${ex.name}.`);
     const res = ex.plyo ? { quality: d.quality } : { reps: d.reps.slice(), rirLast: d.rir, pain: !!d.pain };
-    const out = applyResult(st, ex.pattern, res, { fatigued: plan.fatigued });
+    // Versió fàcil per molèstia: es desa, però no mou la progressió.
+    const out = ex.noProgress ? { state: st, verdict: { action: "hold", msg: "Versió suau per la molèstia: no compta per a la progressió." } }
+      : applyResult(st, ex.pattern, res, { fatigued: plan.fatigued });
     st = out.state;
-    results.push({ pattern: ex.pattern, name: ex.name, level: ex.level, unit: ex.unit, ...res, verdict: out.verdict });
+    results.push({ pattern: ex.pattern, name: ex.name, level: ex.level, unit: ex.unit, ...res, ...(ex.noProgress ? { noProgress: true } : {}), verdict: out.verdict });
   }
   minutes = Math.max(1, Math.min(240, Math.round(+minutes || 0)));
   rpe = Math.max(0, Math.min(10, Math.round(+rpe || 0)));
   const session = { id: `forca-${date}-${type}-${now}`, date, type, minutes, rpe, load: strengthLoad(minutes, rpe),
-    fatigued: plan.fatigued, ctx: { tsb: ctx.tsb ?? null, acwr: ctx.acwr ?? null }, results, savedAt: now };
+    fatigued: plan.fatigued, ...(plan.short ? { short: true } : {}), ctx: { tsb: ctx.tsb ?? null, acwr: ctx.acwr ?? null }, results, savedAt: now };
   await db.putAtomic({
     strength: [session],
     kv: [{ key: "strengthState", value: st, updatedAt: now }, { key: "strengthDraft", value: {}, updatedAt: now }],

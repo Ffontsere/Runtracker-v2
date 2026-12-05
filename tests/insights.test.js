@@ -65,6 +65,25 @@ test("planificador: reparteix el que falta entre els teus dies, amb la llarga el
   assert.match(ics, /BEGIN:VCALENDAR/); assert.match(ics, /DTSTART;VALUE=DATE:20261206/); assert.match(ics, /SUMMARY:Llarga: 21 km/);
 });
 
+test("planificador de força: dies A/B pendents i avís si cames cau abans de la llarga", () => {
+  const acts = history(8);
+  // Dissabte A i diumenge la llarga: avís, i ja no queda cap altre dia.
+  const p = planWeek({ acts, settings: { weeklyTarget: 51, strengthDays: { A: 6, B: 4 } }, now: NOW });
+  assert.deepEqual(p.strength.map(x => [x.date, x.type]), [["2026-12-05", "A"]]);
+  assert.match(p.strength[0].warn, /llarga/); assert.equal(p.strength[0].alt, null);
+  assert.match(planToICS(p, { now: NOW }), /SUMMARY:Força A/);
+  // Ja feta aquesta setmana: no surt.
+  assert.deepEqual(planWeek({ acts, settings: { strengthDays: { A: 6, B: 4 } }, now: NOW, sessions: [{ date: "2026-12-01", type: "A" }] }).strength, []);
+  // Dilluns: A dissabte → proposa un altre dia, que no sigui abans de la llarga ni el dia de B.
+  const mon = new Date("2026-11-30T08:00:00").getTime();
+  const q = planWeek({ acts, settings: { strengthDays: { A: 6, B: 4 } }, now: mon });
+  const a = q.strength.find(x => x.type === "A");
+  assert.ok(a.warn && a.alt && !["2026-12-05", "2026-12-06", "2026-12-03"].includes(a.alt));
+  assert.equal(q.strength.find(x => x.type === "B").warn, null);
+  // Dies per defecte (dl A, dj B): sense avís.
+  assert.ok(planWeek({ acts, settings: {}, now: mon }).strength.every(x => !x.warn));
+});
+
 test("rutes habituals: mateixa sortida, distància i forma; el sentit contrari també compta", () => {
   // Polyline de 3 punts codificat a mà no cal: fem servir rutes reals curtes codificades.
   const enc = pts => { let out = "", plat = 0, plng = 0; const e = v => { v = v < 0 ? ~(v << 1) : v << 1; let s = ""; while (v >= 0x20) { s += String.fromCharCode((0x20 | (v & 0x1f)) + 63); v >>= 5; } return s + String.fromCharCode(v + 63); };

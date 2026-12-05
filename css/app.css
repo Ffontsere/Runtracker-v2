@@ -416,3 +416,49 @@ a{color:var(--link)}
 .chips button[aria-pressed="true"]{background:var(--orange);border-color:var(--orange);color:#fff}
 .btn.rest{align-self:flex-start}
 .btn.rest.on{background:var(--gold);border-color:var(--gold)}
+
+/* Força: esquemes, constància, progrés per moviment */
+.sr-only{position:absolute;width:1px;height:1px;overflow:hidden;clip:rect(0 0 0 0);white-space:nowrap}
+.tools{flex-wrap:wrap;gap:8px}
+.tools .btn[aria-pressed="true"]{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.ex-body{display:grid;grid-template-columns:120px 1fr;gap:14px;align-items:start}
+.schem{display:block;width:100%;height:auto;background:#fff;border:2px solid var(--ink)}
+.big-line{font-weight:700}.big-line b{font-size:40px;font-weight:900;letter-spacing:-.03em;line-height:1}
+.adh{display:grid;grid-template-columns:repeat(8,1fr);gap:6px}
+.adh-w{display:flex;flex-direction:column-reverse;gap:3px;align-items:stretch}
+.adh-w i{display:block;height:18px;background:var(--sunk);border:2px solid var(--ink)}
+.adh-w i.on{background:var(--teal);border-color:var(--teal)}
+.adh-w.now i.on{background:var(--orange);border-color:var(--orange)}
+.adh-w span{font-size:11px;font-weight:800;text-align:center;order:-1;margin-top:2px}
+.mv-chart{display:block;width:100%;height:auto;border:2px solid var(--ink)}
+
+/* Sessió guiada: pantalla completa, una sèrie a la vegada */
+body.noscroll{overflow:hidden}
+.guided{position:fixed;inset:0;z-index:50;background:var(--night);color:#fff;overflow:auto;padding:max(14px,env(safe-area-inset-top)) 20px max(20px,env(safe-area-inset-bottom));display:flex;flex-direction:column;gap:12px}
+.g-top{display:flex;gap:12px;align-items:center}
+.g-prog{flex:1;height:8px;background:rgba(255,255,255,.18)}
+.g-prog i{display:block;height:100%;background:var(--gold)}
+.g-x{min-height:44px;padding:0 14px;background:transparent;color:#fff;border:2px solid #fff;font-weight:800}
+.g-eyebrow{color:var(--gold);font-weight:800;margin:6px 0 0}
+.g-name{font-size:30px;font-weight:900;letter-spacing:-.02em;line-height:1.05;margin:0;color:#fff}
+.g-name:focus{outline:none}
+.g-fig{background:#fff;padding:6px;max-width:360px}
+.g-fig.small{max-width:200px}
+.g-fig svg{display:block;width:100%;height:auto;background:#fff}
+.g-cue{color:#C9D6DB;margin:0;max-width:60ch}
+.g-target{font-size:20px;font-weight:700;margin:0}.g-target b{font-size:64px;font-weight:900;letter-spacing:-.04em}
+.g-step{display:grid;grid-template-columns:64px 1fr 64px;gap:10px;align-items:center;text-align:center}
+.g-step button{height:64px;font-size:32px;font-weight:900;background:transparent;color:#fff;border:2px solid #fff}
+.g-step output{display:block;font-size:72px;font-weight:900;line-height:1;letter-spacing:-.04em}
+.g-step span{font-weight:800;color:var(--gold)}
+.g-hint{margin:0;color:#C9D6DB;text-align:center}
+.g-q{font-weight:800}
+.guided .seg{border-color:#fff}.guided .seg button{color:#fff}.guided .seg button+button{border-left-color:#fff}
+.guided .seg button[aria-pressed="true"]{background:var(--gold);color:var(--ink)}
+.g-timer{border-color:#fff;color:#fff;background:transparent}.g-timer.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+.g-clock{font-size:96px;font-weight:900;letter-spacing:-.04em;line-height:1;margin:8px 0;font-variant-numeric:tabular-nums}
+.g-msg{color:var(--gold);font-weight:800;margin:0;min-height:1em}
+.g-done{margin-top:auto;min-height:60px;font-size:20px;background:var(--gold);border-color:var(--gold);color:var(--ink);font-weight:900}
+@media (prefers-reduced-motion:no-preference){.g-prog i{transition:width .3s}}
+.sess{padding:18px 20px 4px}
+.tools{padding:8px 20px 20px}

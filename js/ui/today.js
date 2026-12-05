@@ -157,8 +157,8 @@ export async function renderToday(root, app) {
     h("a.small", { href: "#/setmana" }, "Resum de la setmana")));
 
   // ── Planificador: la resta de la setmana ──
-  const plan = planWeek({ acts, settings, now });
-  if (plan.days.length) {
+  const plan = planWeek({ acts, settings, now, sessions });
+  if (plan.days.length || plan.strength.length) {
     const TYPE = { long: "Llarga", quality: "Qualitat", easy: "Rodatge fàcil" };
     const dayName = ds => new Date(ds + "T12:00:00").toLocaleDateString("ca-ES", { weekday: "long" });
     const ics = h("button.btn", { type: "button" }, "Afegeix-ho al calendari");
@@ -168,11 +168,15 @@ export async function renderToday(root, app) {
       setTimeout(() => URL.revokeObjectURL(url), 5000);
     };
     root.append(h("section.card", { "aria-labelledby": "h-plan" },
-      h("div.card-head", h("h2", { id: "h-plan" }, "La resta de la setmana"), h("span.small.muted", `falten ${dec(plan.remaining)} km`)),
-      h("ul.list", ...plan.days.map(d => h("li", h("div.li",
-        h("div", h("b", dayName(d.date).replace(/^./, c => c.toUpperCase())), h("span.small.muted", " " + TYPE[d.type] + (d.type === "quality" ? ": 4 × 4 min a Z4" : ""))),
-        h("b.num", `${dec(d.km)} km`))))),
-      h("p.small.muted", "Repartit entre els dies que acostumes a córrer. La llarga, el seu dia; la qualitat, si toca pel pla de VO₂max."),
+      h("div.card-head", h("h2", { id: "h-plan" }, "La resta de la setmana"), plan.days.length ? h("span.small.muted", `falten ${dec(plan.remaining)} km`) : null),
+      h("ul.list", ...[...plan.days.map(d => ({ date: d.date, run: d })), ...plan.strength.map(f => ({ date: f.date, f }))]
+        .sort((x, y) => x.date.localeCompare(y.date) || (x.run ? -1 : 1))
+        .map(({ date, run, f }) => h("li", h("div.li",
+          h("div", h("b", dayName(date).replace(/^./, c => c.toUpperCase())),
+            h("span.small.muted", run ? " " + TYPE[run.type] + (run.type === "quality" ? ": 4 × 4 min a Z4" : "") : ` Força ${f.type}`),
+            f && f.warn ? h("p.small.warn-text", f.warn) : null),
+          run ? h("b.num", `${dec(run.km)} km`) : h("a.small", { href: "#/forca" }, "Obre"))))),
+      h("p.small.muted", "Repartit entre els dies que acostumes a córrer. La llarga, el seu dia; la qualitat, si toca pel pla de VO₂max. La força, els dies del Perfil."),
       h("div.row", ics)));
   }
 

@@ -58,6 +58,13 @@ export function strengthDaily(sessions) {
 }
 
 /** Context per planificar la sessió: TSB i ACWR de les curses, setmanes regulars i si demà és la llarga. */
+/** Llocs de molèstia anotats a les sortides dels últims 3 dies (sense repetir). */
+export function recentPain(acts, now, days = 3) {
+  const out = new Set();
+  for (const a of acts || []) if (Array.isArray(a.pain) && a.pain.length && daysAgo(a.date, now) >= 0 && daysAgo(a.date, now) <= days) a.pain.forEach(p => out.add(p));
+  return [...out];
+}
+
 export function strengthContext({ acts, now, sessions = [] }) {
   const ff = calcFF({ acts, now, extraDaily: strengthDaily(sessions) });
   const fn = ffNow(ff);
@@ -69,6 +76,7 @@ export function strengthContext({ acts, now, sessions = [] }) {
     regularWeeks: regularWeeks(acts, now),
     dayBeforeLong: lr !== null && lr === tomorrow,
     longRunDow: lr,
+    pain: recentPain(acts, now),
   };
 }
 

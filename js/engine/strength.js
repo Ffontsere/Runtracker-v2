@@ -91,6 +91,16 @@ export const LADDERS = {
       { n: "Empentes explosives contra la taula", lo: 10, hi: 10, uni: false, unit: "reps", sets: 4, cue: "Mateixa posició. Empeny tan fort i ràpid com puguis durant 1 s, descansa 5 s i repeteix." },
     ],
   },
+  // Bloc de peu i turmell: equilibri a una cama, 5 minuts, per protegir el turmell i l'Aquil·les a muntanya.
+  peuTurmell: {
+    name: "Peu i turmell", muscles: "Estabilitat del turmell i musculatura del peu", unit: "s", iso: true,
+    levels: [
+      { n: "Equilibri a una cama", lo: 30, hi: 60, uni: true, cue: "Descalç, a una cama, genoll lleugerament flexionat. Mantén l'arc del peu actiu, sense que el turmell caigui cap endins." },
+      { n: "Equilibri a una cama, ulls tancats", lo: 20, hi: 45, uni: true, cue: "Igual, amb els ulls tancats. Tingues una paret a l'abast." },
+      { n: "Equilibri a una cama sobre un coixí", lo: 30, hi: 60, uni: true, cue: "Sobre un coixí doblegat o una tovallola enrotllada, que el terra es mogui una mica." },
+      { n: "Coixí i ulls tancats", lo: 20, hi: 45, uni: true, cue: "Sobre el coixí i amb els ulls tancats. Paret a l'abast." },
+    ],
+  },
   pliometria: {
     name: "Pliometria", muscles: "Rigidesa elàstica i potència", unit: "contactes", plyo: true,
     levels: [
@@ -109,6 +119,7 @@ export const SESSIONS = {
   A: { name: "Cames fortes", slots: [
     { pattern: "genoll", sets: 3 }, { pattern: "maluc", sets: 3 },
     { pattern: "panxell", sets: 3 }, { pattern: "coreFrontal", sets: 2 },
+    { pattern: "peuTurmell", sets: 2 },
   ] },
   B: { name: "Tronc, potència i tendons", slots: [
     { pattern: "empenta", sets: 3 }, { pattern: "traccio", sets: 3 },
@@ -120,7 +131,24 @@ export const SESSIONS = {
 /** Nivell inicial raonable per a un corredor entrenat (0-based). L'usuari el pot canviar. */
 export const DEFAULT_START = {
   genoll: 1, maluc: 1, panxell: 1, empenta: 1, traccio: 0,
-  coreFrontal: 1, coreLateral: 0, isoGenoll: 0, isoPanxell: 0, pliometria: 0,
+  coreFrontal: 1, coreLateral: 0, isoGenoll: 0, isoPanxell: 0, pliometria: 0, peuTurmell: 0,
+};
+
+/** Sessió curta (uns 15 minuts): els moviments clau de cada sessió, 2 sèries. */
+export const SHORT = { A: ["genoll", "maluc", "panxell"], B: ["empenta", "traccio", "isoPanxell"] };
+
+/**
+ * Canvis per molèstia anotada a les sortides dels últims dies (llocs de PAIN_SPOTS).
+ * swap: el moviment se substitueix per un altre (que progressa amb normalitat);
+ * easy: es fa al nivell més fàcil i no compta per a la progressió; drop: es treu.
+ */
+export const PAIN_RULES = {
+  Genoll: { swap: { genoll: "isoGenoll" }, drop: ["pliometria"] },
+  "Bessó": { swap: { panxell: "isoPanxell" }, drop: ["pliometria"] },
+  Turmell: { swap: { panxell: "isoPanxell" }, easy: ["peuTurmell"], drop: ["pliometria"] },
+  Peu: { swap: { panxell: "isoPanxell" }, easy: ["peuTurmell"], drop: ["pliometria"] },
+  Maluc: { easy: ["maluc", "coreLateral"], drop: ["pliometria"] },
+  Esquena: { easy: ["maluc", "coreFrontal", "traccio"] },
 };
 
 /** Unitat efectiva d'un nivell (un nivell pot canviar la de l'escala). */
@@ -201,14 +229,34 @@ export function planSession(type, state, ctx = {}) {
       `La pliometria s'activa quan portis ${RULES.minRegularWeeksForPlyo} setmanes corrent amb regularitat.`);
   if (type === "A" && ctx.dayBeforeLong) notes.push("Demà toca la llarga: si pots, mou aquesta sessió a un altre dia.");
 
+  // Molèsties dels últims dies: substitucions, versions fàcils i exercicis que es treuen.
+  const pain = (ctx.pain || []).filter(p => PAIN_RULES[p]);
+  const swap = {}, easy = new Set(), drop = new Set();
+  for (const p of pain) {
+    Object.assign(swap, PAIN_RULES[p].swap || {});
+    (PAIN_RULES[p].easy || []).forEach(x => easy.add(x));
+    (PAIN_RULES[p].drop || []).forEach(x => drop.add(x));
+  }
+  if (pain.length) notes.push(`Molèstia de ${pain.join(" i ").toLowerCase()}: la sessió s'adapta (isomètrics en lloc de moviments amb impacte, i sense pliometria).`);
+  let slots = def.slots;
+  if (ctx.short) {
+    slots = def.slots.filter(sl => SHORT[type].includes(sl.pattern)).map(sl => ({ ...sl, sets: 2 }));
+    notes.push("Sessió curta: els moviments clau, 2 sèries cadascun. Uns 15 minuts.");
+  }
+
   const exercises = [];
-  for (const slot of def.slots) {
+  const used = new Set();
+  for (const slot0 of slots) {
+    const slot = swap[slot0.pattern] ? { ...slot0, pattern: swap[slot0.pattern], swappedFrom: slot0.pattern } : slot0;
     if (slot.pattern === "pliometria" && !plyoOk) continue;
+    if (drop.has(slot.pattern) || used.has(slot.pattern)) continue;
+    used.add(slot.pattern);
     const lad = LADDERS[slot.pattern];
-    const ps = state[slot.pattern];
+    const soft = easy.has(slot.pattern);
+    const ps = soft ? { ...state[slot.pattern], level: 0, lastReps: null } : state[slot.pattern];
     const lv = lad.levels[ps.level];
     const unit = unitOf(slot.pattern, ps.level);
-    const base = lv.sets ?? slot.sets;
+    const base = Math.min(lv.sets ?? slot.sets, ctx.short ? 2 : Infinity);
     // Els isomètrics cansen poc: amb fatiga es mantenen les sèries.
     const sets = fat.high && !lad.iso ? Math.max(2, base - 1) : base;
     exercises.push({
@@ -218,9 +266,10 @@ export function planSession(type, state, ctx = {}) {
       targets: lad.plyo ? Array(sets).fill(lv.hi) : targetsFor(lv, ps, sets, unit),
       rirTarget: lad.plyo ? null : (fat.high ? RULES.rirFatigued : RULES.rirTarget),
       plyo: !!lad.plyo, iso: !!lad.iso && unit === "s",
+      noProgress: soft, swappedFrom: slot.swappedFrom ? LADDERS[slot.swappedFrom].name : null,
     });
   }
-  return { type, name: def.name, fatigued: fat.high, exercises, notes };
+  return { type, name: def.name, fatigued: fat.high, short: !!ctx.short, pain, exercises, notes };
 }
 
 /**
@@ -321,4 +370,45 @@ export function rangeLabel(ex) {
   if (ex.lo === ex.hi) return `${ex.hi}${ex.unit === "s" ? " s" : ""}${per}`;
   if (ex.unit === "s") return `${ex.lo}–${ex.hi} s${per}`;
   return `${ex.lo}–${ex.hi}${per}`;
+}
+
+
+/**
+ * Historial d'un moviment, de la sessió més antiga a la més recent: nivell, repeticions i una
+ * puntuació contínua = nivell + fracció del rang assolida (per veure el progrés dins d'un nivell).
+ */
+export function movementHistory(sessions, pattern) {
+  const lad = LADDERS[pattern];
+  if (!lad) return [];
+  return (sessions || []).filter(s => !s.deleted && Array.isArray(s.results))
+    .sort((a, b) => a.date.localeCompare(b.date) || (a.savedAt || 0) - (b.savedAt || 0))
+    .map(s => ({ s, r: s.results.find(r => r.pattern === pattern) }))
+    .filter(x => x.r && x.r.level != null && !x.r.noProgress)
+    .map(({ s, r }) => {
+      const lv = lad.levels[r.level] || lad.levels[0];
+      const reps = Array.isArray(r.reps) && r.reps.length ? r.reps : null;
+      const avg = reps ? reps.reduce((a, b) => a + b, 0) / reps.length : null;
+      const frac = avg == null || lv.hi === lv.lo ? (r.quality === "ok" ? 1 : 0) : clamp((avg - lv.lo) / (lv.hi - lv.lo), 0, 1);
+      return { date: s.date, level: r.level, reps, score: Math.round((r.level + 1 + frac * 0.99) * 100) / 100 };
+    });
+}
+
+/**
+ * Constància: per setmana (de dilluns a diumenge) sessions fetes contra les previstes (2), de la més antiga a la més
+ * recent; setmanes seguides complertes fins a la passada (la d'ara compta si ja és completa) i el % global.
+ */
+export function strengthAdherence(sessions, now, { weeks = 8, perWeek = 2 } = {}) {
+  const d0 = new Date(now); const dy = d0.getDay();
+  const mon = new Date(d0); mon.setDate(d0.getDate() - dy + (dy === 0 ? -6 : 1));
+  const iso = d => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  const keys = Array.from({ length: weeks }, (_, i) => { const d = new Date(mon); d.setDate(mon.getDate() - 7 * (weeks - 1 - i)); return iso(d); });
+  const wk = ds => { const d = new Date(ds + "T12:00:00"), y = d.getDay(); d.setDate(d.getDate() - y + (y === 0 ? -6 : 1)); return iso(d); };
+  const by = Object.fromEntries(keys.map(k => [k, 0]));
+  for (const s of sessions || []) if (!s.deleted && by[wk(s.date)] != null) by[wk(s.date)]++;
+  const rows = keys.map(k => ({ week: k, done: by[k], planned: perWeek }));
+  let streak = rows.at(-1).done >= perWeek ? 1 : 0;
+  for (let i = rows.length - 2; i >= 0 && rows[i].done >= perWeek; i--) streak++;
+  const past = rows.slice(0, -1);
+  const pct = past.length ? Math.round(past.reduce((a, r) => a + Math.min(r.done, perWeek), 0) / (past.length * perWeek) * 100) : null;
+  return { rows, streak, pct };
 }

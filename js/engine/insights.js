@@ -6,7 +6,7 @@ import { dateStr, weekKey, daysAgo } from "./dates.js";
 import { actLoad, calcFF, ffNow, calcACWR } from "./load.js";
 import { groupSessions, efficiency } from "./activity.js";
 import { vo2Series } from "./progress.js";
-import { longRunDow } from "./schedule.js";
+import { longRunDow, strengthDays } from "./schedule.js";
 import { decodePolyline, kmBetween } from "./geo.js";
 
 const DAY = 864e5;
@@ -142,9 +142,47 @@ export function habitualDays(acts, now, weeks = 8) {
  * ni el d'abans; la resta, rodatges fàcils. Avui compta si encara no has sortit.
  * @returns {{remaining:number, days:Array<{date, dow, type:'long'|'quality'|'easy', km:number}>, done:boolean}}
  */
-export function planWeek({ acts, settings, now }) {
-  const target = settings && settings.weeklyTarget;
+export function planWeek({ acts, settings, now, sessions = [] }) {
   const today = dateStr(new Date(now));
+  const run = planRuns({ acts, settings, now, today });
+  return { ...run, strength: planStrength({ sessions, settings, today, runs: run.days, longDow: longRunDow(acts, now) }) };
+}
+
+/**
+ * Força de la resta de la setmana: els dies A/B del Perfil que encara no s'han fet. Avís si la sessió de cames (A)
+ * cau el dia abans de la llarga o de la qualitat, amb un dia alternatiu de la mateixa setmana si n'hi ha.
+ */
+function planStrength({ sessions, settings, today, runs, longDow }) {
+  const wk = weekKey(today), end = addDays(wk, 6);
+  const done = new Set((sessions || []).filter(s => !s.deleted && s.date >= wk && s.date <= end).map(s => s.type));
+  const dow = d => new Date(d + "T12:00:00").getDay();
+  const sd = strengthDays(settings);
+  const hard = new Set(runs.filter(r => r.type !== "easy").map(r => r.date));
+  // Sense pla de quilòmetres, almenys la llarga habitual.
+  if (longDow != null && !runs.length) for (let d = today; d <= end; d = addDays(d, 1)) if (dow(d) === longDow) hard.add(d);
+  const out = [];
+  for (let d = today; d <= end; d = addDays(d, 1)) {
+    for (const type of ["A", "B"]) {
+      if (dow(d) !== sd[type] || done.has(type)) continue;
+      const next = addDays(d, 1);
+      let warn = null, alt = null;
+      if (type === "A" && hard.has(next)) {
+        const what = runs.find(r => r.date === next)?.type === "quality" ? "la qualitat" : "la llarga";
+        const taken = new Set(out.map(o => o.date));
+        for (let x = today; x <= end; x = addDays(x, 1)) {
+          if (x === d || hard.has(x) || hard.has(addDays(x, 1)) || dow(x) === sd.B || taken.has(x)) continue;
+          alt = x; break;
+        }
+        warn = `Demà toca ${what}: les cames arribarien cansades.` + (alt ? ` Millor ${new Date(alt + "T12:00:00").toLocaleDateString("ca-ES", { weekday: "long" })}.` : " Fes-la curta o passa-la a la setmana vinent.");
+      }
+      out.push({ date: d, dow: dow(d), type, warn, alt });
+    }
+  }
+  return out;
+}
+
+function planRuns({ acts, settings, now, today }) {
+  const target = settings && settings.weeklyTarget;
   const wk = weekKey(today), end = addDays(wk, 6);
   const doneKm = acts.filter(a => a.date >= wk && a.date <= today).reduce((s, a) => s + (a.distance || 0), 0);
   const remaining = target ? r1(Math.max(target - doneKm, 0)) : 0;
@@ -183,6 +221,11 @@ export function planToICS(plan, { now = Date.now() } = {}) {
     lines.push("BEGIN:VEVENT", `UID:runtracker-${ymd}-${d.type}@ffontsere`, `DTSTAMP:${stamp}`,
       `DTSTART;VALUE=DATE:${ymd}`, `DTEND;VALUE=DATE:${next}`,
       `SUMMARY:${NAMES[d.type]}: ${String(d.km).replace(".", ",")} km`, "END:VEVENT");
+  }
+  for (const d of plan.strength || []) {
+    const ymd = d.date.replace(/-/g, ""), next = addDays(d.date, 1).replace(/-/g, "");
+    lines.push("BEGIN:VEVENT", `UID:runtracker-${ymd}-forca${d.type}@ffontsere`, `DTSTAMP:${stamp}`,
+      `DTSTART;VALUE=DATE:${ymd}`, `DTEND;VALUE=DATE:${next}`, `SUMMARY:Força ${d.type}`, "END:VEVENT");
   }
   lines.push("END:VCALENDAR");
   return lines.join("\r\n") + "\r\n";

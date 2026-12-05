@@ -98,7 +98,7 @@ const btns = (root, re) => [...root.querySelectorAll("button")].filter(b => re.t
 test("pantalla: dilluns toca A, es registren sèries i es desa", async () => {
   const { db, root } = await strengthScreen(at("2026-10-26T18:00"));
   assert.match(root.querySelector("h2").textContent, /Sessió A · Cames fortes/);
-  assert.equal(root.querySelectorAll(".ex").length, 4);
+  assert.equal(root.querySelectorAll(".ex").length, 5);
   const card = root.querySelector('[data-pattern="genoll"]');
   const before = +card.querySelector("output").textContent;
   card.querySelector('button[aria-label="Més a la sèrie 1"]').click();
@@ -140,4 +140,96 @@ test("Avui avisa que toca força i el Perfil desa els dies", async () => {
   sel.value = "4"; sel.dispatchEvent(new window.Event("change"));
   for (let i = 0; i < 100 && (await db.getKV("settings")).strengthDays.B !== 4; i++) await new Promise(r => setTimeout(r, 10));
   assert.deepEqual((await db.getKV("settings")).strengthDays, { A: 6, B: 4 });
+});
+
+test("pantalla: sessió curta i esquema a cada exercici", async () => {
+  const { root } = await strengthScreen(at("2026-10-26T18:00"));
+  assert.ok(root.querySelectorAll(".ex svg.schem").length >= 5, "cada exercici té el seu esquema");
+  btns(root, /^Sessió curta/)[0].click();
+  assert.equal(root.querySelectorAll(".ex").length, 3);
+  assert.match(root.textContent, /Sessió curta: els moviments clau/);
+  assert.equal(root.querySelectorAll('[data-pattern="genoll"] .set').length, 2);
+  btns(root, /^Sessió curta/)[0].click();
+  assert.equal(root.querySelectorAll(".ex").length, 5);
+});
+
+test("pantalla: molèstia de genoll anotada ahir → isomètric en lloc de sentadilla", async () => {
+  const { root } = await strengthScreen(at("2026-10-26T18:00"), async db => {
+    const acts = await db.getAll("activities");
+    const last = acts.filter(a => a.date <= "2026-10-26").sort((a, b) => b.date.localeCompare(a.date))[0];
+    await db.putMany("activities", [{ ...last, id: "dolor", date: "2026-10-25", pain: ["Genoll"] }]);
+  });
+  assert.equal(root.querySelector('[data-pattern="genoll"]'), null);
+  assert.ok(root.querySelector('[data-pattern="isoGenoll"]'));
+  assert.match(root.textContent, /En lloc de genoll, per la molèstia/);
+});
+
+test("sessió guiada: una sèrie per pantalla, descans, i acaba al formulari", async () => {
+  const { db, root } = await strengthScreen(at("2026-10-26T18:00"));
+  btns(root, /^Sessió curta/)[0].click(); // 3 exercicis × 2 sèries
+  root.querySelector("#go-guided").click();
+  const ov = () => document.querySelector(".guided");
+  assert.ok(ov(), "s'obre a pantalla completa");
+  assert.equal(ov().getAttribute("role"), "dialog");
+  assert.match(ov().textContent, /sèrie 1 de 2/);
+  assert.ok(ov().querySelector("svg.schem"));
+  const val = () => +ov().querySelector("output").textContent;
+  const v0 = val();
+  [...ov().querySelectorAll("button")].find(b => b.getAttribute("aria-label") === "Més").click();
+  assert.equal(val(), v0 + 1);
+  const click = re => [...ov().querySelectorAll("button")].find(b => re.test(b.textContent)).click();
+  click(/^Fet$/);
+  assert.match(ov().textContent, /Descans/);
+  assert.match(ov().textContent, /Ara ve: .*sèrie 2 de 2/);
+  click(/^Salta el descans$/);
+  assert.match(ov().textContent, /sèrie 2 de 2/);
+  assert.match(ov().textContent, /quantes més en podies fer/, "a l'última sèrie, el marge");
+  // l'esborrany guarda la sèrie 1 i la posició
+  await new Promise(r => setTimeout(r, 300));
+  const d = await db.getKV("strengthDraft");
+  assert.ok(Object.values(d).some(x => x && x.reps && x.reps[0] === v0 + 1));
+  assert.equal(d._g.k, 1);
+  // la resta fins al final
+  for (let n = 0; n < 4; n++) { click(/^Fet$/); click(/^Salta el descans$/); }
+  click(/^Fet: acaba$/);
+  assert.equal(ov(), null, "es tanca");
+  assert.match(root.querySelector('[aria-labelledby="h-finish"]').textContent, /Sessió completada/);
+  // Surt amb Escape també tanca
+  root.querySelector("#go-guided").click();
+  document.dispatchEvent(new window.KeyboardEvent("keydown", { key: "Escape" }));
+  assert.equal(ov(), null);
+});
+
+test("pantalla: constància i progrés per moviment amb sessions desades", async () => {
+  const { root } = await strengthScreen(at("2026-10-26T18:00"), async db => {
+    const res = (lv, r) => [{ pattern: "genoll", level: lv, reps: r, unit: "reps", verdict: { action: "hold", msg: "" } }];
+    await db.putMany("strength", [
+      { id: "s1", date: "2026-10-12", type: "A", minutes: 30, rpe: 6, load: 90, results: res(1, [10, 10, 9]) },
+      { id: "s2", date: "2026-10-15", type: "B", minutes: 30, rpe: 6, load: 90, results: [] },
+      { id: "s3", date: "2026-10-19", type: "A", minutes: 30, rpe: 6, load: 90, results: res(1, [13, 12, 12]) },
+      { id: "s4", date: "2026-10-22", type: "B", minutes: 30, rpe: 6, load: 90, results: [] }]);
+  });
+  const adh = root.querySelector('[aria-labelledby="h-adh"]');
+  assert.ok(adh); assert.match(adh.textContent, /2 setmanes seguides/);
+  const mv = root.querySelector('[aria-labelledby="h-mv"]');
+  assert.ok(mv.querySelector("svg.mv-chart circle"));
+  assert.match(mv.textContent, /Ara: nivell 2/);
+  assert.match(mv.textContent, /13, 12, 12/);
+});
+
+test("Avui: el planificador hi posa els dies de força pendents", async () => {
+  const db = await openDB(new IDBFactory());
+  const { acts, settings } = makeDataset();
+  await db.putMany("activities", acts.filter(a => a.date < "2026-10-26"));
+  await db.setKV("settings", { ...settings, weeklyTarget: 60, strengthDays: { A: 1, B: 4 } });
+  const root = document.getElementById("view");
+  await renderToday(root, { db, now: () => at("2026-10-26T08:00"), fetchImpl: async () => { throw new Error("sense xarxa"); } });
+  const card = root.querySelector('[aria-labelledby="h-plan"]');
+  assert.ok(card, "hi ha planificador");
+  assert.match(card.textContent, /Força A/); assert.match(card.textContent, /Força B/);
+});
+
+test("pantalla de força: cap «null» escrit", async () => {
+  const { root } = await strengthScreen(at("2026-10-26T18:00"));
+  assert.doesNotMatch(root.textContent, /null|undefined/);
 });

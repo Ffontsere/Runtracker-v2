@@ -63,7 +63,7 @@ const APP_FILES = [
   "./js/ui/chart.js",
   "./js/ui/climate.js",
   "./js/ui/dom.js",
-  "./js/ui/maps.js",
+  "./js/ui/maps.js", "./js/ui/schematics.js",
   "./js/ui/profile.js",
   "./js/ui/progress.js",
   "./js/ui/strength.js",

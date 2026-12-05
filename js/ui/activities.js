@@ -312,7 +312,7 @@ export async function renderActivity(root, app, id) {
         h("div.cells", ...Object.keys(lab).filter(k => be[k]).map(k => h("div.cell", h("span.small.muted", lab[k]), h("b", fmtPace(1000 / be[k]) + "/km")))));
     }
     if (!parts.length) parts.push(h("p.small.muted", streams ? "No s'ha pogut calcular: falten dades de FC o GPS en aquesta sortida." : "Deriva cardíaca i millors esforços, amb les dades segon a segon de Strava."));
-    adv.replaceChildren(...parts);
+    adv.replaceChildren(...parts.filter(Boolean));
   };
   paintAdv(cachedStreams);
   if (!cachedStreams && a.source === "strava") {
@@ -335,5 +335,5 @@ export async function renderActivity(root, app, id) {
     prev ? h("a.btn", { href: `#/activitats/${encodeURIComponent(prev.id)}` }, `← ${shortDate(prev.date)}`) : h("span"),
     next ? h("a.btn", { href: `#/activitats/${encodeURIComponent(next.id)}` }, `${shortDate(next.date)} →`) : h("span")));
 
-  root.replaceChildren(...kids);
+  root.replaceChildren(...kids.filter(Boolean));
 }
