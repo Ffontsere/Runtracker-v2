@@ -214,7 +214,9 @@ test("navegació: pestanya marcada i pantalles pendents", async () => {
   const app = await start({ win: w, db, fetchImpl: fakeNet(), now: () => NOW });
   await app.ready;
   assert.equal(app.route(), "clima");
-  assert.equal($('.nav [data-route="clima"]').getAttribute("aria-current"), "page");
+  // Clima ja no és a la barra (s'hi arriba des d'Avui): cap pestanya marcada.
+  assert.equal($('.nav [data-route="clima"]'), null);
+  assert.equal(document.querySelectorAll('.nav [aria-current="page"]').length, 0);
   assert.equal($("#view h1").textContent, "Clima");
   assert.deepEqual(await db.getKV("settings"), { hrMax: 176, hrRest: 45, weeklyTarget: 45, yearlyGoal: 2200 }, "configuració per defecte, amb els objectius de la v1");
 });

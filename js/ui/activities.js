@@ -11,6 +11,7 @@ import { loadStrength } from "../data/strength.js";
 import { setNote } from "../data/notes.js";
 import { workerClient, activityStreams } from "../data/strava.js";
 import { syncSoon } from "../data/sync.js";
+import { routeMap, routeThumb, profileWithStripe, ZONE_COLORS } from "./maps.js";
 
 const dec = (n, d = 1) => n == null ? "—" : Number(n).toLocaleString("ca-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 export { fmtPace, fmtDur } from "./dom.js";
@@ -33,7 +34,11 @@ export async function renderActivities(root, app) {
   const now = (app.now || Date.now)();
   const acts = await db.getAll("activities");
   const settings = await getSettings(db);
-  root.replaceChildren(h("div.stack", h("p.eyebrow", `${fmtInt(acts.length)} sortides`), h("h1", "Sortides")));
+  // Mur de rutes: les 24 sortides més recents amb traçat; la primera, en daurat.
+  const recent = [...acts].filter(a => a.poly).sort((x, y) => (y.startTime || y.date).localeCompare(x.startTime || x.date)).slice(0, 24);
+  const wall = recent.length >= 6 ? h("div.map-wall", { role: "list", "aria-label": "Les rutes més recents" },
+    ...recent.map((a, k) => { const t = routeThumb(a, { hot: k === 0 }); return t ? h("a", { role: "listitem", href: `#/activitats/${encodeURIComponent(a.id)}`, "aria-label": `Sortida del ${fmtDayMonth(a.date)}, ${dec(a.distance)} km` }, t) : null; })) : null;
+  root.replaceChildren(h("div.stack", h("p.eyebrow", `${fmtInt(acts.length)} sortides`), h("h1", "Sortides"), wall));
   if (!acts.length) {
     root.append(h("section.card.empty", h("h2", "Encara no hi ha sortides"), h("p", "Connecta Strava o importa la v1 des del Perfil."), h("p", h("a.btn.primary", { href: "#/perfil" }, "Ves al Perfil"))));
     return;
@@ -106,8 +111,12 @@ export async function renderActivity(root, app, id) {
   const i = acts.findIndex(x => x.id === id);
   const prev = acts[i - 1], next = acts[i + 1];
   const a = act;
-  const kids = [back,
-    h("div.stack", h("p.eyebrow", longDate(a.date) + (a.startTime ? " · " + a.startTime.slice(11, 16) : "")),
+  const cachedStreams = await db.get("streams", id);
+  const map = routeMap({ acts, focus: a, streams: cachedStreams, bounds, W: 390, H: 340, radiusKm: 0, label: "Traçat de la sortida" + (cachedStreams ? ", pintat per zones de pulsacions" : "") });
+  const kids = [
+    h("div.stack", back,
+      map ? h("div.hero-art", map) : null,
+      h("p.eyebrow", longDate(a.date) + (a.startTime ? ", " + a.startTime.slice(11, 16) : "")),
       h("h1", a.title || "Cursa"),
       a.hrZone != null ? h("div.row", zoneChip(a.hrZone), h("span.small.muted", ZONES[a.hrZone])) : null)];
 
@@ -121,6 +130,17 @@ export async function renderActivity(root, app, id) {
     h("div.stat", h("b", a.maxHR ? String(a.maxHR) : "—"), h("span", "FC màxima")),
     h("div.stat", h("b", a.trimp != null ? String(Math.round(a.trimp)) : trimpEst != null ? trimpEst + "*" : "—"), h("span", "TRIMP"))));
   if (trimpEst != null) kids.push(h("p.small.muted", "* Estimat per la distància: aquesta sortida no té FC."));
+
+  // ── Perfil i pulsacions ──
+  const prof = profileWithStripe(cachedStreams, bounds);
+  const tizTot = a.tiz ? a.tiz.reduce((x, y) => x + y, 0) : 0;
+  if (prof || tizTot) kids.push(h("section.card.teal.bleed", { "aria-labelledby": "h-prof" },
+    h("div.pad.card-head", h("h2", { id: "h-prof" }, prof ? "Perfil i pulsacions" : "Temps per zona"), prof ? h("span.small.muted", `${prof.lo} a ${prof.hi} m`) : null),
+    prof ? h("div.profile", { style: "margin:0" }, prof.svg) : null,
+    tizTot ? h("div.pad.stack",
+      h("div.zbar", { role: "img", "aria-label": "Temps per zona: " + a.tiz.map((m, k) => `Z${k + 1} ${Math.round(m)} min`).join(", ") },
+        ...a.tiz.map((m, k) => m > 0 ? h("i", { style: `flex:${m};background:${ZONE_COLORS[k]}` }) : null)),
+      h("div.zlegend", ...a.tiz.map((m, k) => m > 0 ? h("span", { style: `color:${k === 4 ? "#FFB4A8" : ZONE_COLORS[k]}` }, `Z${k + 1} ${Math.round(m / tizTot * 100)} %`) : null))) : null));
 
   // ── Resum ──
   const sum = sessionSummary(a, bounds);
@@ -245,7 +265,6 @@ export async function renderActivity(root, app, id) {
     if (!parts.length) parts.push(h("p.small.muted", streams ? "No s'ha pogut calcular: falten dades de FC o GPS en aquesta sortida." : "Deriva cardíaca i millors esforços, amb les dades segon a segon de Strava."));
     adv.replaceChildren(...parts);
   };
-  const cachedStreams = await db.get("streams", id);
   paintAdv(cachedStreams);
   if (!cachedStreams && a.source === "strava") {
     const b = h("button.btn", { type: "button" }, "Carrega-les de Strava");

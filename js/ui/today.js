@@ -13,17 +13,15 @@ import { loadStrength } from "../data/strength.js";
 import { nextSession, strengthDaily, strengthContext, runTypeFor } from "../engine/schedule.js";
 import { WXW } from "../engine/weather.js";
 import { SESSIONS, fatigueState } from "../engine/strength.js";
+import { activeZoneBounds } from "../engine/physio.js";
+import { weekKey } from "../engine/dates.js";
+import { routeMap, weekLap, profileWithStripe } from "./maps.js";
 
 const TONE = { fresc: "ok", assimilant: "ok", carregat: "warn", sobrecarregat: "bad" };
 const dec = (n, d = 1) => n == null ? "—" : n.toLocaleString("ca-ES", { minimumFractionDigits: d, maximumFractionDigits: d });
 const sign = n => n == null ? "" : (n > 0 ? "+" : n < 0 ? "−" : "") + dec(Math.abs(n));
 export { fmtPace } from "./dom.js";
 const hh = h0 => String(h0).padStart(2, "0") + ":00";
-
-function lastRunText(l) {
-  const when = l.daysAgo === 0 ? "Avui" : l.daysAgo === 1 ? "Ahir" : `Fa ${l.daysAgo} dies`;
-  return `${when}: ${dec(l.distance)} km a ${fmtPace(l.pace)}/km` + (l.avgHR ? `, ${l.avgHR} ppm` : "");
-}
 
 /**
  * @param {HTMLElement} root
@@ -48,11 +46,18 @@ export async function renderToday(root, app) {
   const { sessions } = await loadStrength(db);
   const s = todaySummary({ acts, settings, now, extraDaily: strengthDaily(sessions) });
 
+  // Mapa: les teves rutes i la darrera, pintada per zones si n'hi ha les dades segon a segon.
+  const lastStreams = s.last ? await db.get("streams", s.last.id) : null;
+  const bounds = activeZoneBounds({ acts, settings, now, streamCache: {} });
+  const map = s.last ? routeMap({ acts, focus: acts.find(a => a.id === s.last.id), streams: lastStreams, bounds, W: 390, H: 300,
+    label: "Les teves rutes; destacada, la darrera sortida" + (lastStreams ? ", pintada per zones de pulsacions" : "") }) : null;
+
   // ── Estat del dia ──
   if (s.status) {
     const st = s.status;
     const advice = st.phrase.split(" — ")[1] || "";
     root.append(h("section.card.verdict", { "aria-labelledby": "h-state", dataset: { tone: TONE[st.key] || "" } },
+      map ? h("div.hero-art", { style: "margin:-4px -20px 0" }, map) : null,
       h("div.card-head", h("p.eyebrow", { id: "h-state" }, "Estat"),
         s.recovery && s.recovery.remaining > 0 ? h("span.status.warn", `Recuperant ${s.recovery.remaining} h`) : h("span.status.ok", "Recuperat")),
       h("p.verdict-label", st.label),
@@ -122,13 +127,31 @@ export async function renderToday(root, app) {
 
   // ── Setmana ──
   const w = s.week;
+  const wk0 = weekKey(dateStr(new Date(now)));
+  const weekRuns = acts.filter(a => a.date >= wk0 && a.date <= dateStr(new Date(now)))
+    .sort((x, y) => (x.startTime || x.date).localeCompare(y.startTime || y.date)).map(a => a.distance || 0);
   root.append(h("section.card", { "aria-labelledby": "h-week" },
     h("div.card-head", h("h2", { id: "h-week" }, "Aquesta setmana"),
       h("span.small.muted", `${w.runs} ${w.runs === 1 ? "sortida" : "sortides"}`)),
     h("p.big", h("b", dec(w.km)), w.target ? h("span.muted", ` de ${fmtInt(w.target)} km`) : " km"),
-    w.target ? h("div.progress", { role: "progressbar", "aria-valuenow": Math.min(100, w.pct), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Quilòmetres de la setmana" },
-      h("i", { style: `width:${Math.min(100, w.pct)}%` })) : null,
-    s.last ? h("p.small.muted", lastRunText(s.last)) : null));
+    w.target ? h("div.lap",
+      weekLap(weekRuns, w.target, { label: `Volta de la setmana: ${dec(w.km)} de ${fmtInt(w.target)} km` }),
+      h("div.lap-left", h("b", w.km >= w.target ? "Feta" : dec(Math.round((w.target - w.km) * 10) / 10)),
+        h("span.small", w.km >= w.target ? "objectiu de la setmana assolit" : "km per tancar la volta"))) : null,
+    w.target ? h("div.progress", { role: "progressbar", "aria-valuenow": Math.min(100, w.pct), "aria-valuemin": 0, "aria-valuemax": 100, "aria-label": "Quilòmetres de la setmana", hidden: true },
+      h("i", { style: `width:${Math.min(100, w.pct)}%` })) : null));
+
+  // ── Darrera sortida: perfil i franja de pulsacions ──
+  if (s.last) {
+    const prof = profileWithStripe(lastStreams, bounds);
+    root.append(h("section.card.teal.bleed", { "aria-labelledby": "h-last" },
+      h("a.pad", { href: `#/activitats/${encodeURIComponent(s.last.id)}`, style: "display:flex;justify-content:space-between;align-items:flex-end;gap:12px;color:inherit;text-decoration:none" },
+        h("div", h("h2", { id: "h-last" }, s.last.daysAgo === 0 ? "Avui" : s.last.daysAgo === 1 ? "Ahir" : `Fa ${s.last.daysAgo} dies`),
+          h("span.small.muted", s.last.ascent ? `${fmtInt(s.last.ascent)} m de pujada` : (s.last.title || ""))),
+        h("div", { style: "text-align:right" }, h("p.big", h("b", dec(s.last.distance, 2)), " km"),
+          h("span.small", { style: "color:#F5B53B;font-weight:800" }, `${fmtPace(s.last.pace)} el km` + (s.last.avgHR ? `, ${s.last.avgHR} ppm` : "")))),
+      prof ? h("div.profile", { style: "margin:0" }, prof.svg) : null));
+  }
 
   // ── Millor hora ──
   const wxBox = h("div.stack");

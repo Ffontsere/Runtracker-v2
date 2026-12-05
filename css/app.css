@@ -1,21 +1,23 @@
-/* RunTracker v2 — estil comú. Una columna de 560 px, barra inferior amb les 6 pestanyes. Només mode clar. */
+/* RunTracker v2 — estil comú, llenguatge «cartell»: franges a tota amplada, xifres grans, nit i daurat. Només mode clar. */
 
-/* Fonts dins l'app (Fontsource, llicència OFL a fonts/): funcionen sense connexió. */
-@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/barlow-condensed-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/barlow-condensed-latin-600-normal.woff2) format("woff2")}
-@font-face{font-family:"Barlow Condensed";font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/barlow-condensed-latin-700-normal.woff2) format("woff2")}
-@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-400-normal.woff2) format("woff2")}
-@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:500;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-500-normal.woff2) format("woff2")}
-@font-face{font-family:"IBM Plex Sans";font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/ibm-plex-sans-latin-600-normal.woff2) format("woff2")}
+/* Overpass dins l'app (Fontsource, llicència OFL a fonts/): funciona sense connexió. */
+@font-face{font-family:"Overpass";font-style:normal;font-weight:400;font-display:swap;src:url(../fonts/overpass-latin-400-normal.woff2) format("woff2")}
+@font-face{font-family:"Overpass";font-style:normal;font-weight:600;font-display:swap;src:url(../fonts/overpass-latin-600-normal.woff2) format("woff2")}
+@font-face{font-family:"Overpass";font-style:normal;font-weight:700;font-display:swap;src:url(../fonts/overpass-latin-700-normal.woff2) format("woff2")}
+@font-face{font-family:"Overpass";font-style:normal;font-weight:800;font-display:swap;src:url(../fonts/overpass-latin-800-normal.woff2) format("woff2")}
+@font-face{font-family:"Overpass";font-style:normal;font-weight:900;font-display:swap;src:url(../fonts/overpass-latin-900-normal.woff2) format("woff2")}
+
 
 :root{
-  --bg:#EDF1EF; --surface:#FFFFFF; --sunk:#F5F8F6; --ink:#15201B; --muted:#56635D; --line:#D3DBD7;
-  --accent:#1D664D; --accent-ink:#FFFFFF; --accent-soft:#DAEAE2;
-  --level:#9A6216; --level-soft:#F4E6CF;
-  --ok:#2A7A4B; --warn:#A6531A; --warn-soft:#F7E3D3; --bad:#B03838; --bad-soft:#F6DCDC;
-  --display:"Barlow Condensed","Arial Narrow",system-ui,sans-serif;
-  --body:"IBM Plex Sans",system-ui,-apple-system,"Segoe UI",sans-serif;
-  --r:12px; --nav:64px; color-scheme:light;
+  --bg:#EEF2F3; --surface:#FFFFFF; --sunk:#EEF2F3; --ink:#0F1E26; --muted:#56666F; --line:#DCE3E6;
+  --night:#0C2733; --ondark:#A8C4CC; --gold:#F5B53B; --teal:#17635F; --tealdark:#0E4744; --orange:#E8622C;
+  --accent:#17635F; --accent-ink:#FFFFFF; --accent-soft:#DDEDEA; --link:#24578F;
+  --level:#8A5A00; --level-soft:#FDF0D5;
+  --ok:#17635F; --warn:#B8481A; --warn-soft:#FBE3D6; --bad:#B3261E; --bad-soft:#F8DEDB;
+  --z1:#7FB8D9; --z2:#2DB59A; --z3:#F5B53B; --z4:#E8622C; --z5:#B3261E;
+  --display:"Overpass","Arial Narrow",system-ui,sans-serif;
+  --body:"Overpass",system-ui,-apple-system,"Segoe UI",sans-serif;
+  --r:0px; --nav:64px; --rule:2px solid var(--ink); color-scheme:light;
 }
 
 *{box-sizing:border-box}
@@ -43,7 +45,7 @@ button:disabled{cursor:default;opacity:.5}
 /* Barra inferior */
 .nav{position:fixed;left:0;right:0;bottom:0;z-index:20;background:var(--surface);border-top:1px solid var(--line);
   padding-bottom:env(safe-area-inset-bottom,0px)}
-.nav ul{list-style:none;margin:0 auto;padding:0 4px;max-width:560px;display:grid;grid-template-columns:repeat(6,1fr)}
+.nav ul{list-style:none;margin:0 auto;padding:0 4px;max-width:560px;display:grid;grid-template-columns:repeat(5,1fr)}
 .nav a{display:flex;flex-direction:column;align-items:center;justify-content:center;gap:3px;height:var(--nav);
   text-decoration:none;color:var(--muted);font-size:11px;font-weight:600;letter-spacing:.01em}
 .nav a svg{width:22px;height:22px}
@@ -221,8 +223,8 @@ select.input{appearance:auto}
 .prevnext{justify-content:space-between}
 .week-ctx{text-align:center}
 
-/* Gràfics: dues sèries validades (#1f6fb2/#c0561a) */
-:root{--s1:#1f6fb2;--s2:#c0561a;--grid:#E3E9E6}
+/* Gràfics: fitness verd fosc, fatiga taronja */
+:root{--s1:#17635F;--s2:#E8622C;--grid:#E3E9E6}
 .chart-wrap{position:relative}
 .chart-svg{display:block;width:100%;height:auto;overflow:visible;touch-action:pan-y}
 .chart-grid{stroke:var(--grid);stroke-width:1}
@@ -269,3 +271,130 @@ select.input{appearance:auto}
 .hour-bar.warn i{background:var(--warn)} .hour-bar.bad i{background:var(--bad)}
 .hour-s{text-align:right;font-variant-numeric:tabular-nums}
 .hour-x{padding-left:52px;margin-top:2px}
+
+/* ───────────── Cartell ─────────────
+   Franges a tota amplada en lloc de targetes; la capçalera de cada pantalla és una franja fosca amb corbes de nivell;
+   les xifres grans fan de títol. Vores de 2 px en tinta, sense arrodonir. Daurat = avui, el que és teu, l'acció. */
+body{padding-left:0;padding-right:0;background:var(--surface)}
+.wrap{gap:0}
+h1{font-family:var(--display);font-weight:900;font-size:56px;line-height:.9;letter-spacing:-.035em}
+h2{font-family:var(--display);font-weight:900;font-size:21px;line-height:1.15;letter-spacing:-.01em}
+.eyebrow{text-transform:none;letter-spacing:0;font-size:14px;font-weight:700}
+a{color:var(--link)}
+:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
+
+.top{max-width:none;margin:0;padding:calc(12px + env(safe-area-inset-top,0px)) 16px 0 20px;background:var(--night);color:#fff}
+.brand{font-family:var(--display);font-weight:900;font-size:18px;letter-spacing:-.01em;color:#fff}
+.brand span{color:var(--gold)}
+.icon-btn{width:44px;height:44px;border:2px solid var(--gold);background:transparent;color:var(--gold)}
+.icon-btn[aria-current="page"]{background:var(--gold);border-color:var(--gold);color:var(--night)}
+
+/* Capçalera de la pantalla: continua la franja fosca */
+.wrap>.stack:first-child{background:var(--night) url(../icons/contours.svg) center/cover no-repeat;color:#fff;padding:14px 20px 26px;gap:6px}
+.wrap>.stack:first-child .eyebrow{color:var(--ondark)}
+.wrap>.stack:first-child a{color:var(--gold)}
+.hero-art{margin:4px -20px 0;display:block}
+.hero-art svg{display:block;width:100%;height:auto}
+
+/* Franges */
+.card{border:0;border-top:var(--rule);border-radius:0;padding:20px;gap:14px}
+.wrap>.card:nth-child(even of .card){background:var(--sunk)}
+.card.dark,.card.verdict{background:var(--night)!important;color:#fff;border-top:0}
+.card.dark .muted,.card.verdict .muted,.card.dark .small.muted,.card.verdict .small.muted{color:var(--ondark)}
+.card.teal{background:var(--teal)!important;color:#fff}
+.card.teal .muted{color:#BFE0DA}
+.card.bleed{padding-left:0;padding-right:0}
+.card.bleed>.pad{padding:0 20px}
+.empty{background:var(--surface)!important}
+
+/* Estat del dia: titular enorme sobre fosc */
+.verdict{border-left:0;padding-top:4px}
+.verdict-label,.verdict[data-tone] .verdict-label{font-family:var(--display);font-weight:900;font-size:60px;line-height:.88;letter-spacing:-.035em;color:#fff}
+.verdict .eyebrow{color:var(--gold)}
+.verdict .status{background:transparent;border-color:var(--ondark);color:#fff}
+
+/* Xifres: graella amb filets de tinta */
+.stats{gap:0;border:var(--rule);background:var(--surface)}
+.stat{background:transparent;border:0;border-left:var(--rule);border-radius:0;padding:10px 12px}
+.stat:nth-child(3n+1){border-left:0}
+.stat:nth-child(n+4){border-top:var(--rule)}
+.stat b{font-weight:900;font-size:28px;letter-spacing:-.03em}
+.stat span{font-weight:600}
+.card.dark .stats,.verdict .stats{border-color:rgba(255,255,255,.35);background:transparent}
+.card.dark .stat,.verdict .stat{border-color:rgba(255,255,255,.35)}
+.card.dark .stat span,.verdict .stat span{color:var(--ondark)}
+.big b{font-weight:900;font-size:44px;letter-spacing:-.035em}
+
+/* Botons i selectors: quadrats, tinta, daurat per a l'acció */
+.btn{border-radius:0;border:var(--rule);font-weight:800;color:var(--ink)}
+.btn.primary,a.btn.primary{background:var(--gold);border-color:var(--gold);color:var(--ink)}
+.btn.quiet{border-color:transparent}
+.card.dark .btn:not(.primary),.verdict .btn:not(.primary){border-color:#fff;color:#fff;background:transparent}
+.seg{border-radius:0;border:var(--rule);background:var(--surface);padding:0;gap:0}
+.seg button{border-radius:0;min-height:44px;color:var(--ink);font-weight:800}
+.seg button+button{border-left:var(--rule)}
+.seg button[aria-pressed="true"]{background:var(--ink);color:#fff}
+.rpe{gap:0;border:var(--rule)}
+.rpe button{border-radius:0;border:0;border-left:var(--rule);background:var(--surface);font-weight:900;min-height:46px}
+.rpe button:first-child{border-left:0}
+.rpe button[aria-pressed="true"]{background:var(--gold);color:var(--ink)}
+.status{border-radius:0}
+.status::before{border-radius:0}
+.msg{border-radius:0}
+.input{border-radius:0;border:var(--rule);background:var(--surface)}
+.input:focus{border-color:var(--ink);box-shadow:0 0 0 3px var(--gold)}
+.progress{height:10px;border-radius:0;border:0;background:var(--line)}
+.progress i{background:var(--gold)}
+.tag{border-radius:0}
+.zchip{border-radius:0;color:var(--ink)}
+.zchip.z0{background:var(--z1)}.zchip.z1{background:var(--z2)}.zchip.z2{background:var(--z3)}.zchip.z3{background:var(--z4)}.zchip.z4{background:var(--z5);color:#fff}
+.cells{border-radius:0;border:var(--rule);background:var(--ink);gap:2px}
+.tbl tr.me td{background:var(--level-soft)}
+.best{border-radius:0;border:var(--rule);background:var(--surface)}
+.best-time{font-weight:900;font-size:52px;letter-spacing:-.035em}
+.best-score b{font-weight:900;color:var(--teal)}
+.tile{border-radius:0;border:var(--rule)}
+.tile-v{font-weight:900;letter-spacing:-.03em}
+.hl{border-radius:0;border:var(--rule);background:var(--surface)}
+.hl b{font-weight:900}
+.act-km{font-weight:900;font-size:28px;letter-spacing:-.03em}
+.day{border-radius:0}
+.day[aria-pressed="true"]{background:var(--level-soft)}
+.hour-bar{border-radius:0}.hour-bar i{border-radius:0}
+
+/* Força */
+.ex-name{font-weight:900;font-size:24px;letter-spacing:-.02em}
+.ladder i{border-radius:0;height:8px}
+.ladder i.done{background:var(--gold)} .ladder i.now{background:var(--ink)}
+.lvl{border-radius:0}
+.set{border-radius:0;border:var(--rule);background:var(--surface)}
+.set.hit{background:var(--ink);color:#fff}
+.set.hit .lab{color:var(--gold)}
+.set.hit output{color:#fff}
+.step output{font-weight:900;font-size:40px}
+.step button{border-radius:0;border:var(--rule);background:transparent}
+.set.hit .step button{border-color:#fff;color:#fff}
+.timer{border-radius:0;border:var(--rule);color:var(--ink)}
+.timer.on{background:var(--gold);color:var(--ink);border-color:var(--gold)}
+
+/* Barra inferior fosca */
+.nav{background:var(--night);border-top:0}
+.nav a{color:#A9BCC4}
+.nav a[aria-current="page"]{color:var(--gold)}
+
+/* Peces pròpies: mapes, volta de la setmana, perfil amb franja de pulsacions */
+.map-wall{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:14px}
+.map-wall a{display:block;aspect-ratio:1;background:rgba(255,255,255,.06)}
+.map-wall svg{display:block;width:100%;height:100%}
+.lap{display:grid;grid-template-columns:minmax(0,58%) 1fr;gap:12px;align-items:center}
+.lap svg{display:block;width:100%;height:auto}
+.lap-left b{display:block;font-weight:900;font-size:48px;line-height:.9;letter-spacing:-.035em}
+.profile{margin:0 -20px}
+.profile svg{display:block;width:100%;height:auto}
+.zbar{display:flex;height:14px;gap:2px}
+.zbar i{display:block;height:100%}
+.zlegend{display:flex;flex-wrap:wrap;gap:4px 14px;font-size:13px;font-weight:800}
+.wrap>.stack:first-child .seg{border-color:#fff;background:transparent}
+.wrap>.stack:first-child .seg button{color:#fff}
+.wrap>.stack:first-child .seg button+button{border-left-color:#fff}
+.wrap>.stack:first-child .seg button[aria-pressed="true"]{background:var(--gold);color:var(--ink)}

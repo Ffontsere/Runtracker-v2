@@ -64,6 +64,8 @@ export function parseActivity(a, settings, bounds) {
     startTime: a.start_date_local || a.start_date || null,
     trimp: trimpBanister(dur ? dur / 60 : null, avgHR, settings.hrMax, settings.hrRest),
     hrZone: avgHR ? hrZone(avgHR, bounds) : null,
+    // Traçat resumit de Strava (polyline codificat, uns 1–2 KB). null si la sortida no té GPS.
+    poly: (a.map && a.map.summary_polyline) || null,
     source: "strava",
   };
   return { ...out, ...vo2ForActivity(out, settings, {}) };
@@ -81,6 +83,8 @@ export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date
   const existing = await db.getAll("activities");
   const ids = new Set(existing.map(a => a.id));
   let after = 0;
+  // Sortides d'abans que es guardés el traçat: una baixada completa els el posa (només un cop).
+  if (existing.some(a => a.source === "strava" && !("poly" in a))) full = true;
   if (!full) {
     const strava = existing.filter(a => a.source === "strava");
     if (strava.length) after = Math.floor(new Date(strava.reduce((m, a) => a.date > m ? a.date : m, strava[0].date)).getTime() / 1000) - 86400;
@@ -105,9 +109,17 @@ export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date
   const runs = fetched.filter(isRun);
   const ctx = { acts: existing, settings, now, streamCache: {} };
   const bounds = activeZoneBounds(ctx);
-  const added = runs.map(a => parseActivity(a, settings, bounds)).filter(a => !ids.has(a.id));
-  if (added.length) await db.putMany("activities", added);
-  return { fetched: fetched.length, runs: runs.length, added: added.length };
+  const parsed = runs.map(a => parseActivity(a, settings, bounds));
+  const added = parsed.filter(a => !ids.has(a.id));
+  // Les que ja hi són: s'actualitzen el traçat i el nom, sense tocar res del que s'ha calculat o anotat.
+  const byId = new Map(existing.map(a => [a.id, a]));
+  const touched = [];
+  for (const p of parsed) {
+    const cur = byId.get(p.id);
+    if (cur && (cur.poly !== p.poly || cur.title !== p.title || !("poly" in cur))) touched.push({ ...cur, poly: p.poly, title: p.title });
+  }
+  if (added.length || touched.length) await db.putMany("activities", [...added, ...touched]);
+  return { fetched: fetched.length, runs: runs.length, added: added.length, updated: touched.length };
 }
 
 /** Activitats dels últims 365 dies que encara no tenen les mètriques dels streams a la versió actual. */

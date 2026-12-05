@@ -50,13 +50,26 @@ test("converteix una activitat com la v1, amb FC 176/45", () => {
 });
 
 test("sincronització incremental: només curses, sense duplicats, des de l'última data menys un dia", async () => {
-  const db = await freshDB([{ id: "strava-1", date: "2026-10-15", source: "strava", distance: 15 }]);
+  // Ja té el camp del traçat: la sincronització és incremental.
+  const db = await freshDB([{ id: "strava-1", date: "2026-10-15", source: "strava", distance: 15, poly: null }]);
   const f = fakeFetch([[/athlete\/activities.*page=1/, () => [stravaRun(1, "2026-10-15"), stravaRun(2, "2026-10-17"), stravaRun(3, "2026-10-18", { sport_type: "Ride" }), stravaRun(4, "2026-10-20", { sport_type: "TrailRun" })]]]);
   const r = await syncActivities({ db, worker: worker(), fetchImpl: f, now: NOW });
-  assert.deepEqual(r, { fetched: 4, runs: 3, added: 2 });
+  assert.equal(r.fetched, 4); assert.equal(r.runs, 3); assert.equal(r.added, 2);
   assert.equal(await db.count("activities"), 3);
   const after = Number(new URL(f.calls[0]).searchParams.get("after"));
   assert.equal(after, Math.floor(new Date("2026-10-15").getTime() / 1000) - 86400);
+  db.close();
+});
+
+test("traçat: es desa amb la sortida, i les antigues sense traçat el reben amb una baixada completa", async () => {
+  const db = await freshDB([{ id: "strava-1", date: "2026-10-15", source: "strava", distance: 15, title: "Carrera", rpe: 6 }]);
+  const f = fakeFetch([[/athlete\/activities.*page=1/, () => [stravaRun(1, "2026-10-15", { map: { summary_polyline: "abc" } }), stravaRun(2, "2026-10-17", { map: { summary_polyline: "def" } })]]]);
+  const r = await syncActivities({ db, worker: worker(), fetchImpl: f, now: NOW });
+  assert.ok(!f.calls[0].includes("after="), "sense traçat a les antigues: baixada completa");
+  assert.equal(r.added, 1); assert.equal(r.updated, 1);
+  const a1 = await db.get("activities", "strava-1");
+  assert.equal(a1.poly, "abc"); assert.equal(a1.rpe, 6, "no es perd res del que ja hi havia");
+  assert.equal((await db.get("activities", "strava-2")).poly, "def");
   db.close();
 });
 
