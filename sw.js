@@ -6,7 +6,10 @@
 // - Només els fitxers de l'app: Strava, el Worker i Open-Meteo no passen per aquí.
 // Quan afegeixis un fitxer a l'app, afegeix-lo a APP_FILES (tests/sw.test.js ho comprova).
 
-const CACHE = "runtracker-v2";
+// Canvia VERSION a cada publicació: la còpia nova es baixa sencera i la vella s'esborra, així
+// la pàgina mai barreja fitxers de dues versions (p. ex. l'HTML vell amb l'estil nou).
+const VERSION = "2026-12-05.2";
+const CACHE = "runtracker-v2-" + VERSION;
 const NET_TIMEOUT = 3000;
 
 const APP_FILES = [
@@ -80,7 +83,10 @@ self.addEventListener("install", e => e.waitUntil((async () => {
   await self.skipWaiting();
 })()));
 
-self.addEventListener("activate", e => e.waitUntil(self.clients.claim()));
+self.addEventListener("activate", e => e.waitUntil((async () => {
+  for (const k of await caches.keys()) if (k.startsWith("runtracker-v2") && k !== CACHE) await caches.delete(k);
+  await self.clients.claim();
+})()));
 
 const wait = ms => new Promise(r => setTimeout(r, ms));
 // Quan una petició supera el marge, la xarxa es dona per lenta uns segons: la resta de fitxers d'aquesta

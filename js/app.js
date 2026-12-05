@@ -108,5 +108,11 @@ if (typeof window !== "undefined" && !window.__RT_TEST__) {
   // Que Chrome no esborri les dades si el mòbil va just d'espai. El Perfil diu si s'ha concedit.
   ensurePersistent().then(r => { if (!r.persisted) console.warn("Emmagatzematge no protegit", r); });
   // Service worker: sempre l'última versió si hi ha connexió, i l'app s'obre sense connexió.
-  if ("serviceWorker" in navigator) navigator.serviceWorker.register("./sw.js").catch(e => console.error("Service worker:", e));
+  if ("serviceWorker" in navigator) {
+    // Quan s'instal·la una versió nova, es recarrega una vegada perquè tota la pàgina sigui de la mateixa versió.
+    const hadController = !!navigator.serviceWorker.controller;
+    let reloaded = false;
+    navigator.serviceWorker.addEventListener("controllerchange", () => { if (hadController && !reloaded) { reloaded = true; location.reload(); } });
+    navigator.serviceWorker.register("./sw.js").catch(e => console.error("Service worker:", e));
+  }
 }
