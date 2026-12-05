@@ -48,10 +48,12 @@ export function routeMap({ acts, focus, streams = null, bounds = null, W = 390, 
   const others = acts.filter(a => a !== focus && a.poly)
     .map(a => decodePolyline(a.poly))
     .filter(p => p.length > 1 && kmBetween(p[0], origin) <= radiusKm);
-  const f = fitProjection([fpts, ...others], W, H, pad);
+  // L'escala la marca la sortida destacada; les altres rutes queden de fons i es retallen a la vora.
+  const f = fitProjection([fpts], W, H, pad);
   const root = svgRoot(W, H, label || "Les teves rutes; destacada, la sortida més recent");
   const g = s("g", { fill: "none", "stroke-linejoin": "round", "stroke-linecap": "round" });
-  for (const p of others) g.append(s("path", { d: pathD(p, f, 3), stroke: "#FFFFFF", "stroke-opacity": 0.2, "stroke-width": 1.2 }));
+  const inView = p => p.some(q => { const [x, y] = f(q); return x > -W && x < 2 * W && y > -H && y < 2 * H; });
+  for (const p of others) if (inView(p)) g.append(s("path", { d: pathD(p, f, 2), stroke: "#FFFFFF", "stroke-opacity": 0.14, "stroke-width": 1.2 }));
   const color = zoneColorsFor(streams, bounds);
   const step = fpts.length > 600 ? 3 : 1;
   g.append(s("path", { d: pathD(fpts, f, step), stroke: NIGHT, "stroke-width": 9 }));

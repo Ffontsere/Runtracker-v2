@@ -294,7 +294,7 @@ a{color:var(--link)}
 .wrap>.stack:first-child .eyebrow{color:var(--ondark)}
 .wrap>.stack:first-child a{color:var(--gold)}
 .hero-art{margin:4px -20px 0;display:block}
-.hero-art svg{display:block;width:100%;height:auto}
+.hero-art{overflow:hidden}.hero-art svg{display:block;width:100%;height:auto;overflow:hidden}
 
 /* Franges */
 .card{border:0;border-top:var(--rule);border-radius:0;padding:20px;gap:14px}
