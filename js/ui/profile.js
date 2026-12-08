@@ -170,7 +170,11 @@ export async function renderProfile(root, app) {
     catch (e) { say(stravaMsg, e.message, "bad"); }
     finally { busy(saveBtn, false, "Desa i comprova"); }
   };
-  connectBtn.onclick = () => { win.location.assign(client().connectUrl()); };
+  connectBtn.onclick = async () => {
+    busy(connectBtn, true, "Obrint Strava…");
+    try { win.location.assign(await client().connectUrl()); }
+    catch (e) { say(stravaMsg, e.message, "bad"); busy(connectBtn, false, "Connecta Strava"); }
+  };
   disconnectBtn.onclick = async () => {
     if (!win.confirm("Vols desconnectar Strava? Les sortides que ja tens es queden; només deixarà de baixar-ne de noves.")) return;
     busy(disconnectBtn, true);

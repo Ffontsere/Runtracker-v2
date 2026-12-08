@@ -29,8 +29,17 @@ const call = (path, { method = "GET", key = APP_KEY, body } = {}) =>
     body: body ? JSON.stringify(body) : undefined,
   }), env, {}, NOW);
 
+/** Com l'app: demana un tiquet amb la clau a la capçalera i navega a l'enllaç. */
+async function connectLink() {
+  const r = await call("/strava/connect-ticket", { method: "POST" });
+  assert.equal(r.status, 200);
+  const { url } = await r.json();
+  assert.ok(!url.includes(APP_KEY), "la clau no va a la URL");
+  return call(new URL(url).pathname + new URL(url).search, { key: null });
+}
+
 async function connectFlow() {
-  const r1 = await call("/strava/connect?key=" + APP_KEY, { key: null });
+  const r1 = await connectLink();
   assert.equal(r1.status, 302);
   const auth = new URL(r1.headers.get("Location"));
   assert.equal(auth.origin + auth.pathname, "https://www.strava.com/oauth/authorize");
@@ -54,7 +63,8 @@ test("connecta amb Strava i el secret no surt mai cap a l'app", async () => {
 });
 
 test("sense la clau de l'app no es pot iniciar la connexió ni demanar tokens", async () => {
-  assert.equal((await call("/strava/connect?key=dolenta", { key: null })).status, 401);
+  assert.equal((await call("/strava/connect-ticket", { method: "POST", key: "dolenta" })).status, 401);
+  assert.equal((await call("/strava/connect?key=" + APP_KEY, { key: null })).status, 401, "la clau a la URL ja no serveix");
   assert.equal((await call("/strava/token", { method: "POST", key: "dolenta" })).status, 401);
   assert.equal((await call("/strava/token", { method: "POST", key: null })).status, 401);
 });
@@ -66,7 +76,7 @@ test("un callback sense state vàlid no desa res", async () => {
 });
 
 test("el state només serveix una vegada", async () => {
-  const r1 = await call("/strava/connect?key=" + APP_KEY, { key: null });
+  const r1 = await connectLink();
   const state = new URL(r1.headers.get("Location")).searchParams.get("state");
   stravaReplies({ body: { access_token: "A", refresh_token: "R", expires_at: 1 } });
   await call(`/strava/callback?code=C&state=${state}&scope=activity:read_all`, { key: null });
@@ -75,7 +85,7 @@ test("el state només serveix una vegada", async () => {
 });
 
 test("sense permís de lectura d'activitats, avisa", async () => {
-  const r1 = await call("/strava/connect?key=" + APP_KEY, { key: null });
+  const r1 = await connectLink();
   const state = new URL(r1.headers.get("Location")).searchParams.get("state");
   const r = await call(`/strava/callback?code=C&state=${state}&scope=read`, { key: null });
   assert.match(decodeURIComponent(r.headers.get("Location")), /permís per llegir/);
@@ -195,4 +205,14 @@ test("Garmin: els tokens van i tornen només per a l'Action", async () => {
   // I l'app no els veu mai, ni dins del benestar.
   const g = JSON.stringify(await (await call("/garmin/wellness")).json());
   assert.ok(!g.includes("di_token"));
+});
+
+test("el tiquet per connectar només serveix una vegada i caduca", async () => {
+  const { url } = await (await call("/strava/connect-ticket", { method: "POST" })).json();
+  const u = new URL(url);
+  assert.equal(u.origin, "https://ff-runtracker.ffontsere.workers.dev");
+  assert.equal((await call(u.pathname + u.search, { key: null })).status, 302);
+  assert.equal((await call(u.pathname + u.search, { key: null })).status, 401, "segona vegada");
+  assert.equal((await call("/strava/connect?t=" + "ab".repeat(24), { key: null })).status, 401, "inventat");
+  assert.equal((await call("/strava/connect", { key: null })).status, 401, "sense tiquet");
 });
