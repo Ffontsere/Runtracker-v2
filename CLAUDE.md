@@ -20,6 +20,8 @@ PWA personal d'en Francesc per analitzar els seus entrenaments de running. Publi
 
 ## Com fer un canvi
 
+Ganxos de Claude Code (`.claude/settings.json` + `.claude/hooks/`): aturen commits a `main` i commits amb secrets, passen `node --check` a cada edició, detecten `catch` buits a `js/`, executen `npm test` quan es toca `js/engine/` i recorden pujar `VERSION` a `sw.js`.
+
 1. Branca nova, mai directament a `main`. Mostra el diff abans del commit.
 2. Canvis concrets: el text que substitueixes ha d'aparèixer una sola vegada. Res de reescriure fitxers sencers.
 3. Valida després de cada canvi: `node --input-type=module --check < fitxer.js` (o `node --check`).

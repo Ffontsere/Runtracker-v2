@@ -1,0 +1,35 @@
+{
+  "serviceWorker": {
+    "file": "sw.js",
+    "what": "VERSION",
+    "extra": "i afegeix els fitxers nous a la llista de precàrrega",
+    "ignore": [
+      ".claude/",
+      ".github/",
+      ".githooks/",
+      "tests/",
+      "dev/",
+      ".md",
+      ".gitignore",
+      "package.json",
+      "package-lock.json",
+      "prototype/",
+      "scripts/",
+      "worker/"
+    ]
+  },
+  "noEmptyCatch": [
+    "js/",
+    "index.html",
+    "sw.js"
+  ],
+  "afterEdit": [
+    {
+      "when": "js/engine/",
+      "ext": ".js",
+      "run": "npm test",
+      "requires": "node_modules",
+      "timeout": 180
+    }
+  ]
+}
