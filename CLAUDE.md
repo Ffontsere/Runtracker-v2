@@ -27,5 +27,6 @@ Ganxos de Claude Code (`.claude/settings.json` + `.claude/hooks/`): aturen commi
 3. Valida després de cada canvi: `node --input-type=module --check < fitxer.js` (o `node --check`).
 4. Si toques càlculs (càrrega, zones, CTL/ATL/TSB, VO₂max): afegeix o actualitza proves a `tests/`.
 5. `npm test` ha d'acabar sense errors (avui: 216 proves, 1 omesa).
+   GitHub Actions («Proves») les repeteix a cada push i a cada PR.
 6. Puja `VERSION` a `sw.js`. Comprova que cap `catch` nou queda buit.
 7. Commit amb missatge en català (què canvia i versió nova del SW) i PR. Al resum: com comprovar-ho al mòbil (tancar i reobrir la PWA).
