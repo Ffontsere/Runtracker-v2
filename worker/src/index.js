@@ -16,7 +16,7 @@
 //   FF_DATA               KV dels projectes personals. Claus amb el prefix "runtracker:".
 
 const P = "runtracker:";
-const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, sync: c => P + "sync:" + c,
+const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, ticket: t => P + "strava:ticket:" + t, sync: c => P + "sync:" + c,
   gWellness: P + "garmin:wellness", gTokens: P + "garmin:tokens" };
 export const SYNC_COLLECTIONS = ["strength", "body", "strengthState", "settings", "actNotes"];
 const STRAVA_AUTH = "https://www.strava.com/oauth/authorize";
@@ -65,10 +65,22 @@ async function stravaTokenRequest(env, params) {
 
 // ── Rutes ──
 
-/** Inicia la connexió amb Strava. La clau va a la URL perquè és una navegació, no una petició de l'app. */
+/**
+ * Tiquet d'un sol ús (2 min) per obrir la connexió amb Strava. La connexió és una navegació i no pot portar
+ * capçaleres: abans hi anava la clau de l'app a la URL, i quedava a l'historial del navegador i als registres.
+ */
+async function connectTicket(req, env) {
+  const t = randomState();
+  await env.FF_DATA.put(K.ticket(t), "1", { expirationTtl: 120 });
+  return json(env, 200, { url: new URL(req.url).origin + "/strava/connect?t=" + t });
+}
+
+/** Inicia la connexió amb Strava amb un tiquet de connectTicket (només serveix una vegada). */
 async function connect(req, env) {
   const url = new URL(req.url);
-  if (!sameKey(url.searchParams.get("key"), env.APP_KEY)) return fail(env, 401, "unauthorized", "Clau de l'app incorrecta.");
+  const t = url.searchParams.get("t") || "";
+  if (!/^[0-9a-f]{48}$/.test(t) || !(await env.FF_DATA.get(K.ticket(t)))) return fail(env, 401, "unauthorized", "L'enllaç per connectar ha caducat. Torna-ho a provar des de l'app.");
+  await env.FF_DATA.delete(K.ticket(t));
   const state = randomState();
   await env.FF_DATA.put(K.state(state), "1", { expirationTtl: 600 });
   const redirect = url.origin + "/strava/callback";
@@ -242,6 +254,7 @@ export default {
 
       // A partir d'aquí, cal la clau de l'app.
       if (!sameKey(bearer(req), env.APP_KEY)) return fail(env, 401, "unauthorized", "Clau de l'app incorrecta.");
+      if (req.method === "POST" && path === "/strava/connect-ticket") return connectTicket(req, env);
       if (req.method === "POST" && path === "/strava/token") return token(req, env, now);
       if (req.method === "POST" && path === "/strava/disconnect") return disconnect(req, env);
       if (req.method === "GET" && path === "/garmin/wellness") return wellnessGet(env);

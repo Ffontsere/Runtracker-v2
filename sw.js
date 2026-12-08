@@ -8,7 +8,7 @@
 
 // Canvia VERSION a cada publicació: la còpia nova es baixa sencera i la vella s'esborra, així
 // la pàgina mai barreja fitxers de dues versions (p. ex. l'HTML vell amb l'estil nou).
-const VERSION = "2026-12-05.4";
+const VERSION = "2026-12-08.1";
 const CACHE = "runtracker-v2-" + VERSION;
 const NET_TIMEOUT = 3000;
 

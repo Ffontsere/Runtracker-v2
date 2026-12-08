@@ -133,7 +133,12 @@ test("errors del Worker: no connectat, permís retirat, clau incorrecta", async 
   await assert.rejects(mk(409, { error: "reconnect" }).token(), e => e.code === "reconnect");
   await assert.rejects(mk(401, { error: "unauthorized" }).token(), e => e.code === "app_key");
   await assert.rejects(workerClient({ url: "https://w", appKey: "k", fetchImpl: async () => { throw new Error("DNS"); } }).token(), e => e.code === "network");
-  assert.equal(workerClient({ url: "https://w/", appKey: "a b" }).connectUrl(), "https://w/strava/connect?key=a%20b");
+  // Enllaç per connectar: amb tiquet; amb el Worker antic, l'enllaç d'abans; mai un enllaç a un altre domini
+  const tk = "https://w/strava/connect?t=" + "ab".repeat(24);
+  assert.equal(await mk(200, { url: tk }).connectUrl(), tk);
+  assert.equal(await workerClient({ url: "https://w/", appKey: "a b", fetchImpl: async () => new Response(JSON.stringify({ error: "not_found" }), { status: 404 }) }).connectUrl(), "https://w/strava/connect?key=a%20b");
+  await assert.rejects(mk(200, { url: "https://dolent.example/strava/connect?t=x" }).connectUrl(), e => e instanceof SyncError);
+  await assert.rejects(mk(401, { error: "unauthorized" }).connectUrl(), e => e.code === "app_key");
 });
 
 test("backfill: streams de les més recents, mètriques recalculades, s'atura amb el límit", async () => {

@@ -39,6 +39,7 @@ function fakeNet(state = { connected: false }) {
       if (auth !== "Bearer " + KEY) return res({ error: "unauthorized", message: "Clau de l'app incorrecta." }, 401);
       if (url.endsWith("/strava/token")) return state.connected ? res({ access_token: "T", expires_at: NOW / 1000 + 3600, athlete: { id: 1, firstname: "Francesc" } }) : res({ error: "not_connected", message: "Strava no està connectat." }, 409);
       if (url.endsWith("/strava/disconnect")) { state.connected = false; return res({ ok: true }); }
+      if (url.endsWith("/strava/connect-ticket")) return state.oldWorker ? res({ error: "not_found", message: "Ruta desconeguda." }, 404) : res({ url: WK + "/strava/connect?t=" + "ab".repeat(24) });
     }
     if (url.includes("/athlete/activities")) {
       const page = +new URL(url).searchParams.get("page");
@@ -101,6 +102,17 @@ test("clau correcta sense Strava connectat: botó per connectar que porta al Wor
   const c = btn("Connecta Strava");
   assert.ok(c && !c.hidden);
   c.click();
+  await waitFor(() => assigned.length, "navegació a Strava");
+  assert.deepEqual(assigned, [WK + "/strava/connect?t=" + "ab".repeat(24)], "amb tiquet, sense la clau a la URL");
+});
+
+test("Worker antic (sense tiquets): continua connectant amb l'enllaç d'abans", async () => {
+  const { assigned } = await profile({ net: fakeNet({ connected: false, oldWorker: true }) });
+  $("#wk-key").value = KEY;
+  btn("Desa i comprova").click();
+  await waitFor(() => status() === "No connectat", "estat no connectat");
+  btn("Connecta Strava").click();
+  await waitFor(() => assigned.length, "navegació a Strava");
   assert.deepEqual(assigned, [WK + "/strava/connect?key=" + KEY]);
 });
 

@@ -29,7 +29,15 @@ export function workerClient({ url, appKey, fetchImpl = fetch }) {
     return { status: r.status, body };
   };
   return {
-    connectUrl: () => base + "/strava/connect?key=" + encodeURIComponent(appKey),
+    /** Enllaç per connectar Strava amb un tiquet d'un sol ús: la clau de l'app no va mai a la URL. */
+    async connectUrl() {
+      const { status, body } = await call("/strava/connect-ticket", { method: "POST" });
+      if (status === 200 && typeof body.url === "string" && new URL(body.url).origin === new URL(base).origin) return body.url;
+      // Worker encara sense desplegar (no coneix la ruta): enllaç antic, amb la clau
+      if (status === 404 && body.error === "not_found") return base + "/strava/connect?key=" + encodeURIComponent(appKey);
+      if (status === 401) throw new SyncError("app_key", "La clau de l'app no és correcta. Revisa-la al Perfil.");
+      throw new SyncError("worker", body.message || "Error del Worker (" + status + ").");
+    },
     async token() {
       const { status, body } = await call("/strava/token", { method: "POST" });
       if (status === 200) return body;

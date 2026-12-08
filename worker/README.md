@@ -89,7 +89,8 @@ Genera una clau nova i deixa d'acceptar l'anterior. Després l'has d'actualitzar
 
 | Ruta | Qui la crida | Què fa |
 |---|---|---|
-| `GET /strava/connect?key=…` | el navegador, des del Perfil | envia a Strava per donar permís |
+| `POST /strava/connect-ticket` | l'app (clau a la capçalera) | dona un enllaç d'un sol ús (2 min) per connectar |
+| `GET /strava/connect?t=…` | el navegador, des del Perfil | envia a Strava per donar permís (la clau de l'app no va mai a la URL) |
 | `GET /strava/callback` | Strava | desa els tokens i torna a l'app amb `#strava=ok` |
 | `POST /strava/token` | l'app | dona un token d'accés vàlid (el renova si cal) |
 | `POST /strava/disconnect` | l'app | esborra els tokens |
