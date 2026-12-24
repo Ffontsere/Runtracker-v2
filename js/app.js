@@ -14,6 +14,8 @@ import { syncAll } from "./data/sync.js";
 import { ensurePersistent } from "./data/storage.js";
 import { autoSync } from "./data/autosync.js";
 import { renderWeek } from "./ui/week.js";
+import { closeGuided } from "./ui/strength.js";
+import { repairZones } from "./data/recalc.js";
 
 export const ROUTES = {
   avui: { title: "Avui", note: "Estat de forma, càrrega i què toca avui." },
@@ -41,7 +43,19 @@ function placeholder(root, route, count) {
  * Arrenca l'app. Els paràmetres permeten provar-la amb una base de dades i un fetch de mentida.
  */
 export async function start({ win = window, db = null, fetchImpl, now, sleep, geo, auto = true } = {}) {
-  const root = win.document.getElementById("view");
+  let view = win.document.getElementById("view");
+  let turn = 0;
+  /**
+   * Cada pantalla pinta al seu propi <main>. Quan hi posa el primer contingut substitueix l'anterior, si encara és
+   * la pantalla demanada: si mentre es carregava has canviat de pestanya, el que pinti tard no es veu enlloc.
+   */
+  function newScreen() {
+    const mine = ++turn, el = view.cloneNode(false);
+    const show = () => { if (mine === turn && view !== el) { view.replaceWith(el); view = el; } };
+    for (const m of ["append", "replaceChildren"]) el[m] = (...kids) => { win.Element.prototype[m].apply(el, kids); show(); };
+    return el;
+  }
+  const root = view;
   try {
     db = db || await openDB(win.indexedDB);
   } catch (e) {
@@ -50,6 +64,9 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
   }
   // updatedAt 0: en un mòbil nou, la configuració de la còpia guanya a la per defecte.
   if (!(await db.getKV("settings"))) await db.put("kv", { key: "settings", value: { ...DEFAULT_SETTINGS }, updatedAt: 0 });
+
+  try { await repairZones(db, now ? now() : Date.now()); }
+  catch (e) { console.error("Zones de les sortides antigues (es tornarà a provar en obrir):", e); }
 
   // Retorn del Worker després de connectar Strava: #strava=ok → Perfil amb l'avís.
   let notice = parseStravaReturn(win.location.hash);
@@ -64,6 +81,7 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     const route = m[1], param = m[2] ? decodeURIComponent(m[2]) : null;
     const name = ROUTES[route] ? route : "avui";
     current = name;
+    const root = newScreen();
     for (const a of win.document.querySelectorAll("[data-route]")) {
       if (a.dataset.route === name) a.setAttribute("aria-current", "page"); else a.removeAttribute("aria-current");
     }
@@ -85,6 +103,7 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     placeholder(root, name, await db.count("activities"));
   }
   win.addEventListener("hashchange", e => {
+    closeGuided();
     // En obrir una sortida des de la llista, es recorda on eres per tornar-hi.
     if (/#\/activitats$/.test(e.oldURL || "")) listState.scrollY = win.scrollY; else if (!/#\/activitats/.test(win.location.hash)) listState.scrollY = 0;
     show().catch(err => console.error(err));

@@ -279,7 +279,8 @@ export async function renderProfile(root, app) {
       if (r.added) parts.push(r.added === 1 ? "1 sortida nova" : fmtInt(r.added) + " sortides noves");
       if (r.updated) parts.push(r.updated === 1 ? "1 actualitzada" : fmtInt(r.updated) + " actualitzades");
       if (r.removed) parts.push(r.removed === 1 ? "1 treta perquè ja no és a Strava" : fmtInt(r.removed) + " tretes perquè ja no són a Strava");
-      say(dataMsg, parts.length ? parts.join(", ") + "." : "Ja ho tenies tot.", "ok");
+      const kept = r.kept ? ` Strava no ha tornat ${r.kept === 1 ? "1 sortida recent" : fmtInt(r.kept) + " sortides recents"}: no s'esborren per si és un problema de permisos. Si falten, desconnecta i torna a connectar Strava amb tots els permisos.` : "";
+      say(dataMsg, (parts.length ? parts.join(", ") + "." : "Ja ho tenies tot.") + kept, kept ? "warn" : "ok");
     } catch (e) {
       say(dataMsg, e.message, "bad");
       if (e.code === "reconnect" || e.code === "not_connected") paintStrava("not_connected", e.message, "warn");
@@ -294,8 +295,9 @@ export async function renderProfile(root, app) {
       const r = await runBackfill({ db, worker: client(), fetchImpl, now: now(), ...(sleep ? { sleep } : {}),
         onProgress: left => { prog.firstChild.style.width = Math.round((total - left) / total * 100) + "%"; say(dataMsg, `Analitzant streams… en queden ${fmtInt(left)}.`); } });
       const parts = [`${fmtInt(r.done)} analitzades`];
-      if (r.failed) parts.push(`${r.failed} sense streams a Strava`);
+      if (r.failed) parts.push(`${r.failed} sense dades de Strava`);
       if (r.stopped === "quota") parts.push(`aturat pel límit de Strava; en queden ${fmtInt(r.remaining)}, torna-ho a provar d'aquí 15 minuts`);
+      if (r.stopped === "strava") parts.push(`aturat perquè Strava dona errors; en queden ${fmtInt(r.remaining)}, torna-ho a provar més tard`);
       say(dataMsg, parts.join(", ") + ".", r.stopped ? "warn" : "ok");
     } catch (e) { say(dataMsg, e.message, "bad"); }
     finally { running = false; prog.hidden = true; await paintData(); }

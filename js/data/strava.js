@@ -91,11 +91,20 @@ export function localDate(a) {
 /** Dies enrere que cada sincronització torna a revisar, per recollir canvis i esborrats fets a Strava. */
 export const RECHECK_DAYS = 30;
 
+/** Camps calculats amb les dades segon a segon: si la sortida canvia a Strava, s'han de refer. */
+const DERIVED = ["be", "tiz", "dec", "vo2s", "vo2n", "sv", "_svErr", "_svTry"];
+/** Camps que venen de Strava i poden canviar si la sortida s'hi edita (retallar-la, corregir la FC…). */
+const FROM_STRAVA = ["distance", "duration", "avgHR", "maxHR", "pace", "ascent", "cadence", "temp", "lat", "lng", "trimp", "hrZone"];
+/** La sortida s'ha editat a Strava? Amb marge, perquè un arrodoniment no compti com a canvi. */
+const edited = (cur, p) => Math.abs((cur.distance || 0) - (p.distance || 0)) > 0.05 ||
+  Math.abs((cur.duration || 0) - (p.duration || 0)) > 5 || Math.abs((cur.avgHR || 0) - (p.avgHR || 0)) > 1;
+
 const isRun = a => RUN_TYPES.includes(String(a.sport_type || a.type || "").toLowerCase());
 
 /**
  * Baixa les sortides noves (o totes, si full = true) i les desa.
- * @returns {Promise<{fetched:number, runs:number, added:number}>}
+ * @returns {Promise<{fetched:number, runs:number, added:number, updated:number, removed:number, kept:number}>}
+ *   kept = sortides que Strava no ha tornat però que no s'han esborrat per prudència.
  */
 export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date.now(), full = false }) {
   const settings = await db.getKV("settings");
@@ -136,25 +145,50 @@ export async function syncActivities({ db, worker, fetchImpl = fetch, now = Date
   const added = parsed.filter(a => !ids.has(a.id));
   // Les que ja hi són: s'actualitzen el traçat i el nom, sense tocar res del que s'ha calculat o anotat.
   const byId = new Map(existing.map(a => [a.id, a]));
-  const touched = [];
+  // Si a Strava n'ha canviat la distància, el temps o la FC, es refan les xifres i torna a la cua d'anàlisi;
+  // les teves notes (RPE, sensacions, cursa…) es conserven.
+  const touched = [], temps = (await db.getKV("tempCache")) || {};
   for (const p of parsed) {
     const cur = byId.get(p.id);
-    if (cur && (cur.poly !== p.poly || cur.title !== p.title || cur.date !== p.date || !("poly" in cur)))
-      touched.push({ ...cur, poly: p.poly, title: p.title, date: p.date, startTime: p.startTime });
+    if (!cur) continue;
+    const redo = edited(cur, p);
+    if (redo || cur.poly !== p.poly || cur.title !== p.title || cur.date !== p.date || !("poly" in cur)) touched.push({ p, redo });
   }
   // Esborrades a Strava, o que ja no són curses: només dins la finestra revisada (amb 2 dies de marge a la vora),
   // on segur que Strava les hauria tornat.
   const seenRuns = new Set(parsed.map(p => p.id));
   const edge = dateStr(new Date(Math.max(after * 1000, now - RECHECK_DAYS * 864e5) + 2 * 864e5));
-  const removed = existing.filter(a => a.source === "strava" && a.date >= edge && a.date <= dateStr(new Date(now)) && !seenRuns.has(a.id));
-  if (added.length || touched.length) await db.putMany("activities", [...added, ...touched]);
-  for (const a of removed) { await db.delete("activities", a.id); await db.delete("streams", a.id).catch(() => {}); }
-  return { fetched: fetched.length, runs: runs.length, added: added.length, updated: touched.length, removed: removed.length };
+  const inWindow = existing.filter(a => a.source === "strava" && a.date >= edge && a.date <= dateStr(new Date(now)));
+  const missing = inWindow.filter(a => !seenRuns.has(a.id));
+  // Sense el permís complet, Strava amaga les sortides privades; i una resposta buida o amb la majoria de sortides
+  // de menys és més probable que sigui un problema que no pas que les hagis esborrat. En aquests casos no es treu res.
+  const partial = typeof tok.scope === "string" && !tok.scope.includes("activity:read_all");
+  const suspicious = !fetched.length || (missing.length >= 3 && missing.length > inWindow.length / 2);
+  const removed = partial || suspicious ? [] : missing;
+  if (added.length) await db.putMany("activities", added);
+  for (const { p, redo } of touched) {
+    if (redo) await db.delete("streams", p.id);
+    await db.update("activities", p.id, cur => {
+      if (!cur) return undefined;
+      const next = { ...cur, poly: p.poly, title: p.title, date: p.date, startTime: p.startTime };
+      if (!redo) return next;
+      for (const k of DERIVED) delete next[k];
+      for (const k of FROM_STRAVA) next[k] = p[k];
+      return { ...next, ...vo2ForActivity(next, settings, temps) };
+    });
+  }
+  for (const a of removed) { await db.delete("activities", a.id); await db.delete("streams", a.id); }
+  return { fetched: fetched.length, runs: runs.length, added: added.length, updated: touched.length, removed: removed.length, kept: missing.length - removed.length };
 }
+
+/** Intents amb errors passatgers abans de donar per perdudes les dades segon a segon d'una sortida. */
+export const MAX_TRIES = 5;
+/** Només un 404 vol dir que Strava no en té dades. La resta d'errors es tornen a provar, fins a MAX_TRIES. */
+const gaveUp = a => a._svErr === 404 || (a._svTry || 0) >= MAX_TRIES;
 
 /** Activitats dels últims 365 dies que encara no tenen les mètriques dels streams a la versió actual. */
 export function backfillQueue(acts, now) {
-  return acts.filter(a => a.source === "strava" && (now - Date.parse(a.date)) / 864e5 <= 365 && a.sv !== SV && !a._svErr)
+  return acts.filter(a => a.source === "strava" && (now - Date.parse(a.date)) / 864e5 <= 365 && a.sv !== SV && !gaveUp(a))
     .sort((x, y) => y.date.localeCompare(x.date));
 }
 
@@ -168,7 +202,8 @@ export async function runBackfill({ db, worker, fetchImpl = fetch, now = Date.no
   const bounds = activeZoneBounds({ acts, settings, now, streamCache: {} });
   const queue = backfillQueue(acts, now);
   let tok = await worker.token();
-  let done = 0, failed = 0, stopped = null;
+  const temps = (await db.getKV("tempCache")) || {};
+  let done = 0, failed = 0, stopped = null, down = 0;
   for (let i = 0, retried = false; i < queue.length; ) {
     if (done + failed >= max) break;
     const a = queue[i];
@@ -180,14 +215,19 @@ export async function runBackfill({ db, worker, fetchImpl = fetch, now = Date.no
       if (r.status === 429) { stopped = "quota"; break; }
       if (r.status === 401 && !retried) { retried = true; tok = await worker.token(); continue; } // mateixa activitat, token nou
       retried = false;
-      if (!r.ok) { failed++; i++; await db.put("activities", { ...a, _svErr: r.status }); continue; }
+      if (!r.ok) {
+        failed++; i++;
+        await db.update("activities", a.id, cur => cur && { ...cur, _svErr: r.status, _svTry: (cur._svTry || 0) + 1 });
+        // Tres errors seguits del servidor: Strava no va bé. S'atura per no gastar els intents de tota la cua.
+        if (r.status >= 500 && ++down >= 3) { stopped = "strava"; break; }
+        continue;
+      }
+      down = 0;
       streams = { id: a.id, ...(await r.json()), _ts: now };
       await db.put("streams", streams);
     }
     const derived = deriveFromStreams(a, streams, settings, bounds);
-    const updated = { ...a, ...derived };
-    Object.assign(updated, vo2ForActivity(updated, settings, (await db.getKV("tempCache")) || {}));
-    await db.put("activities", updated);
+    await saveDerived(db, a.id, derived, settings, temps);
     done++; i++;
     onProgress(queue.length - done - failed);
     await sleep(1500);
@@ -196,11 +236,25 @@ export async function runBackfill({ db, worker, fetchImpl = fetch, now = Date.no
   return { done, failed, remaining: queue.length - done - failed, stopped };
 }
 
-/** Manté només els STREAM_CACHE_MAX streams més recents. */
+/**
+ * Afegeix les mètriques calculades a la sortida tal com és ara a la base de dades: si mentre s'analitzava
+ * hi has posat l'RPE o una altra nota, es conserva. undefined si ja no hi és.
+ */
+function saveDerived(db, id, derived, settings, temps) {
+  return db.update("activities", id, cur => {
+    if (!cur) return undefined;
+    const next = { ...cur, ...derived };
+    delete next._svErr; delete next._svTry;
+    return { ...next, ...vo2ForActivity(next, settings, temps) };
+  });
+}
+
+/** Manté només els streams de les STREAM_CACHE_MAX sortides més recents (per data de la sortida, no de baixada). */
 export async function pruneStreams(db, max = STREAM_CACHE_MAX) {
   const all = await db.getAll("streams");
   if (all.length <= max) return 0;
-  const old = all.sort((a, b) => (b._ts || 0) - (a._ts || 0)).slice(max);
+  const date = new Map((await db.getAll("activities")).map(a => [a.id, a.date]));
+  const old = all.sort((a, b) => (date.get(b.id) || "").localeCompare(date.get(a.id) || "") || (b._ts || 0) - (a._ts || 0)).slice(max);
   for (const s of old) await db.delete("streams", s.id);
   return old.length;
 }
@@ -228,8 +282,6 @@ export async function activityStreams({ db, worker, fetchImpl = fetch, act, now 
   const settings = await db.getKV("settings");
   const acts = await db.getAll("activities");
   const bounds = activeZoneBounds({ acts, settings, now, streamCache: {} });
-  const updated = { ...act, ...deriveFromStreams(act, streams, settings, bounds) };
-  Object.assign(updated, vo2ForActivity(updated, settings, (await db.getKV("tempCache")) || {}));
-  await db.put("activities", updated);
-  return { streams, act: updated };
+  const updated = await saveDerived(db, act.id, deriveFromStreams(act, streams, settings, bounds), settings, (await db.getKV("tempCache")) || {});
+  return { streams, act: updated || act };
 }

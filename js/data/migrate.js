@@ -12,7 +12,7 @@ const SETTINGS_KEEP = ["weeklyTarget", "yearlyGoal", "name", "weight", "birth", 
 /** Claus que no es copien mai, encara que hi siguin. */
 const SECRET_KEYS = ["stravaSecret", "stravaToken", "stravaRefresh", "stravaExpires", "aiKey"];
 /** Camps d'activitat que depenen de la FC màxima o de les zones: es recalculen. */
-const HR_DEPENDENT = ["trimp", "hrZone", "tiz", "vo2", "vo2raw", "vo2conf", "vo2s", "vo2n", "sv", "_svErr"];
+const HR_DEPENDENT = ["trimp", "hrZone", "tiz", "vo2", "vo2raw", "vo2conf", "vo2s", "vo2n", "sv", "_svErr", "_svTry"];
 /** Camps de funcions que la v2 ja no té (perfil de pendent, rutes, GAP). */
 const DROPPED = ["gp", "fp", "gapr"];
 
@@ -40,6 +40,21 @@ export function readV1Backup(json) {
   const b = typeof json === "string" ? JSON.parse(json) : json;
   if (!b || b.app !== "runtracker" || !Array.isArray(b.activities)) throw new Error("Aquest fitxer no és una còpia de seguretat de RunTracker.");
   return { source: "backup " + (b.exported || ""), acts: b.activities, settings: b.settings || {}, temps: b.temps || {}, streams: {}, errors: [] };
+}
+
+/**
+ * Zona de cada sortida i límits. El LT2 depèn de les zones de cada sortida i a l'inrevés: es repeteix fins que
+ * s'estabilitza. Escriu `hrZone` a `acts` i retorna els límits.
+ */
+export function stableZones(ctx) {
+  let bounds = null;
+  for (let i = 0; i < 8; i++) {
+    const nb = activeZoneBounds(ctx);
+    ctx.acts.forEach(a => { a.hrZone = a.avgHR ? hrZone(a.avgHR, nb) : null; });
+    if (bounds && nb.every((v, j) => v === bounds[j])) break;
+    bounds = nb;
+  }
+  return bounds;
 }
 
 /**
@@ -72,15 +87,8 @@ export function migrate(v1, { hrMax, hrRest, now }) {
   }
   acts.sort((x, y) => x.date.localeCompare(y.date));
 
-  // ── Zones: el LT2 depèn de les zones de cada sortida i a l'inrevés. Es repeteix fins que s'estabilitza. ──
-  const ctx = { acts, settings, now, tempCache: v1.temps, streamCache: v1.streams };
-  let bounds = null;
-  for (let i = 0; i < 8; i++) {
-    const nb = activeZoneBounds(ctx);
-    acts.forEach(a => { a.hrZone = a.avgHR ? hrZone(a.avgHR, nb) : null; });
-    if (bounds && nb.every((v, j) => v === bounds[j])) break;
-    bounds = nb;
-  }
+  // ── Zones ──
+  const bounds = stableZones({ acts, settings, now });
   report.bounds = bounds;
 
   // ── Mètriques dels streams que ja hi ha a la cache de la v1: es recalculen ara amb la FC nova ──

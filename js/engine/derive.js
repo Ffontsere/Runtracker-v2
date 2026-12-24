@@ -7,7 +7,7 @@ import { computeTiZ, calcCardiacDrift, vo2FromStream } from "./physio.js";
 import { computeBestEfforts } from "./performance.js";
 
 /** Versió de l'algoritme. Una activitat amb `sv` diferent es torna a calcular quan hi ha streams. */
-export const SV = 2;
+export const SV = 3; // 3: temps per zona sempre amb les mateixes zones (sense LT1 per desacoblament)
 
 /**
  * Camps nous d'una activitat a partir dels seus streams. No modifica l'activitat.

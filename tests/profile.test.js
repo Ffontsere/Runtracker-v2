@@ -179,11 +179,11 @@ test("canviar la FC recalcula totes les sortides", async () => {
   await db.putMany("activities", acts.slice(-40).map(a => ({ ...a, trimp: 1 })));
   await db.setKV("settings", { hrMax: 176, hrRest: 45, weeklyTarget: 45 });
   await profile({ db });
-  $("#ph-hrmax").value = "180"; $("#ph-weight").value = "70.5"; $("#ph-height").value = "179.5";
+  $("#ph-hrmax").value = "180"; $("#ph-weight").value = "72"; $("#ph-height").value = "180";
   btn("Desa").click();
   await waitFor(() => /recalculades/.test(msgOf("#h-phys")), "recàlcul");
   const s = await db.getKV("settings");
-  assert.deepEqual([s.hrMax, s.hrRest, s.weight, s.height, s.weeklyTarget], [180, 45, 70.5, 179.5, 45]);
+  assert.deepEqual([s.hrMax, s.hrRest, s.weight, s.height, s.weeklyTarget], [180, 45, 72, 180, 45]);
   const after = await db.getAll("activities");
   assert.ok(after.every(a => a.trimp !== 1 || !a.avgHR), "el TRIMP s'ha recalculat");
 });

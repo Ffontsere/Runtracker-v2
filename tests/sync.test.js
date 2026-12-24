@@ -45,9 +45,9 @@ test("combinar: per id guanya el més recent; el valor més recent guanya", () =
 test("primer mòbil puja; un mòbil nou ho recupera tot sense trepitjar-ho", async () => {
   const p1 = await phone();
   await p1.putMany("strength", [session("s1", "2026-10-20", 100), session("s2", "2026-10-23", 200)]);
-  await p1.putMany("body", [{ id: "b1", date: "2026-10-18", weight: 70.5, waist: 78.5, updatedAt: 50 }]);
+  await p1.putMany("body", [{ id: "b1", date: "2026-10-18", weight: 72, waist: 80, updatedAt: 50 }]);
   await p1.put("kv", { key: "strengthState", value: { genoll: { level: 3 } }, updatedAt: 300 });
-  await p1.put("kv", { key: "settings", value: { hrMax: 176, hrRest: 45, weight: 70.5, strengthDays: { A: 2, B: 5 }, wxLat: 41.6 }, updatedAt: 400 });
+  await p1.put("kv", { key: "settings", value: { hrMax: 176, hrRest: 45, weight: 72, strengthDays: { A: 2, B: 5 }, wxLat: 41.6 }, updatedAt: 400 });
   const r1 = await syncAll(p1, { fetchImpl: net, now: 1000 });
   assert.ok(r1.ok, r1.errors.join());
   assert.deepEqual(r1.pushed.sort(), ["body", "settings", "strength", "strengthState"]);
@@ -60,9 +60,9 @@ test("primer mòbil puja; un mòbil nou ho recupera tot sense trepitjar-ho", asy
   assert.ok(r2.ok, r2.errors.join());
   assert.equal((await loadStrength(p2)).sessions.length, 2);
   assert.equal((await loadStrength(p2)).state.genoll.level, 3);
-  assert.equal((await p2.getAll("body"))[0].weight, 70.5);
+  assert.equal((await p2.getAll("body"))[0].weight, 72);
   const s2 = await p2.getKV("settings");
-  assert.deepEqual([s2.weight, s2.strengthDays.B, s2.hrMax], [70.5, 5, 176]);
+  assert.deepEqual([s2.weight, s2.strengthDays.B, s2.hrMax], [72, 5, 176]);
   assert.equal(r2.pushed.length, 0, "no cal tornar a pujar res");
   assert.ok((await p2.getKV("backup")).ok);
 });

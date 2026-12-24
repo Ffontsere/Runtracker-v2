@@ -70,6 +70,25 @@ export class DB {
   async putMany(store, values) {
     return this.putAtomic({ [store]: values });
   }
+  /**
+   * Llegeix i desa un registre dins d'una sola transacció: el que s'hagi canviat mentrestant no es perd.
+   * `fn(actual)` és síncrona; si torna undefined no es desa res. Retorna el registre desat, o undefined.
+   */
+  async update(store, key, fn) {
+    const t = this.raw.transaction(store, "readwrite");
+    const done = tx2p(t), os = t.objectStore(store);
+    let next;
+    try {
+      next = fn(await req2p(os.get(key)));
+      if (next !== undefined) os.put(next);
+    } catch (e) {
+      try { t.abort(); } catch (_) { /* ja avortada */ }
+      done.catch(() => {}); // l'error que interessa és `e`
+      throw e;
+    }
+    await done;
+    return next;
+  }
   async delete(store, key) {
     const t = this.raw.transaction(store, "readwrite");
     t.objectStore(store).delete(key);

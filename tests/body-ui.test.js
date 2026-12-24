@@ -42,21 +42,22 @@ test("dades: validació, desar i esborrar amb marca", async () => {
   assert.equal(B.sexOf("M"), "male"); assert.equal(B.sexOf("F"), "female");
 });
 
-test("primer cop: ofereix les mesures del 18/10 i calcula els índexs", async () => {
-  const { db, root } = await screen();
-  assert.match(root.textContent, /El 18 d'octubre em vas donar: 70,5 kg/);
-  btn(root, /^Afegeix-les$/).click();
+test("primer cop: convida a omplir el formulari, i cap mesura personal és al codi", async () => {
+  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 180 }); });
+  assert.match(root.textContent, /Omple el formulari de sota/);
+  assert.equal(btn(root, /^Afegeix-les$/), undefined);
+  for (const [k, v] of Object.entries({ weight: "72", waist: "80", neck: "38", hip: "96" })) root.querySelector("#b-" + k).value = v;
+  root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(() => root.querySelector(".tile-v"));
-  assert.equal((await db.getKV("settings")).height, 179.5);
-  const t = root.textContent;
-  assert.match(t, /0,44/, "cintura/alçada");
-  assert.match(t, /0,84/, "cintura/maluc");
-  assert.match(t, /Saludable \(< 0,5\)/);
-  assert.match(t, /113\s*g/, "proteïna");
+  assert.equal((await B.loadBody(db)).length, 1);
+  assert.match(root.textContent, /0,44/, "cintura/alçada");
+  assert.match(root.textContent, /0,83/, "cintura/maluc");
+  assert.match(root.textContent, /115\s*g/, "proteïna");
+  for (const f of ["../js/data/body.js", "../js/ui/body.js"]) assert.doesNotMatch(readFileSync(new URL(f, import.meta.url), "utf8"), /waist: ?\d|FIRST_ENTRY/);
 });
 
 test("nova mesura i esborrar-la", async () => {
-  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 179.5 }); await B.addEntry(db, { date: "2026-10-18", weight: 70.5 }, 1); });
+  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 180 }); await B.addEntry(db, { date: "2026-10-18", weight: 72 }, 1); });
   root.querySelector("#b-weight").value = "70,1";
   root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(async () => (await B.loadBody(db)).length === 2);
@@ -70,7 +71,7 @@ test("nova mesura i esborrar-la", async () => {
 });
 
 test("pes ràpid: un sol camp desa la pesada d'avui", async () => {
-  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 179.5 }); await B.addEntry(db, { date: "2026-10-18", weight: 70.5 }, 1); });
+  const { db, root } = await screen(async db => { await db.setKV("settings", { hrMax: 176, hrRest: 45, height: 180 }); await B.addEntry(db, { date: "2026-10-18", weight: 72 }, 1); });
   root.querySelector("#q-weight").value = "69,8";
   root.querySelector("#q-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(async () => (await B.loadBody(db)).some(e => e.weight === 69.8));

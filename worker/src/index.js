@@ -98,7 +98,8 @@ async function callback(req, env) {
   await env.FF_DATA.delete(K.state(state));
   if (url.searchParams.get("error")) return back("strava=error&motiu=" + encodeURIComponent("Has cancel·lat el permís a Strava."));
   const scope = url.searchParams.get("scope") || "";
-  if (!scope.includes("activity:read")) return back("strava=error&motiu=" + encodeURIComponent("Cal donar permís per llegir les activitats."));
+  // Amb només activity:read, Strava amaga les sortides privades i l'app les donaria per esborrades.
+  if (!scope.includes("activity:read_all")) return back("strava=error&motiu=" + encodeURIComponent("Cal donar permís per llegir totes les activitats, també les privades."));
   try {
     const t = await stravaTokenRequest(env, { code: url.searchParams.get("code"), grant_type: "authorization_code" });
     await env.FF_DATA.put(K.tokens, JSON.stringify({
@@ -127,7 +128,7 @@ async function token(req, env, now) {
       return fail(env, 502, "strava_unavailable", e.message);
     }
   }
-  return json(env, 200, { access_token: t.access_token, expires_at: t.expires_at, athlete: t.athlete });
+  return json(env, 200, { access_token: t.access_token, expires_at: t.expires_at, athlete: t.athlete, scope: t.scope ?? null });
 }
 
 async function disconnect(req, env) {

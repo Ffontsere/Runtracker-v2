@@ -154,7 +154,7 @@ test("detall: carrega les dades segon a segon de Strava a través del Worker", a
   [...root.querySelectorAll("button")].find(b => b.textContent === "Carrega-les de Strava").click();
   await wait(() => /FC 1a meitat/.test(root.textContent));
   assert.ok(await db.get("streams", a.id));
-  assert.equal((await db.get("activities", a.id)).sv, 2);
+  assert.equal((await db.get("activities", a.id)).sv, 3);
 });
 
 test("sortides partides: dues activitats seguides el mateix dia són una sola sortida", async () => {

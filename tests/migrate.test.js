@@ -60,7 +60,7 @@ test("FC 176/45, sense claus secretes, camps de FC recalculats", () => {
   assert.ok(r.acts.every(x => x.gp === undefined && x.fp === undefined && x.gapr === undefined));
   assert.ok(r.acts.every(x => x.vo2conf), "tots tenen VO₂ recalculat");
   assert.equal(r.report.derivedFromStreams, 1);
-  assert.equal(r.acts.at(-1).sv, 2);
+  assert.equal(r.acts.at(-1).sv, 3);
   assert.ok(r.report.pendingStreams > 0);
 });
 
@@ -70,7 +70,7 @@ test("les zones s'estabilitzen i coincideixen amb les del motor", () => {
   const r = migrate(v1, { hrMax: 176, hrRest: 45, now: NOW });
   const tz = thresholdZones({ acts: r.acts, settings: r.settings, now: NOW, streamCache: v1.streams });
   assert.deepEqual(r.report.bounds, tz.zones.slice(0, 4).map(z => z.hi));
-  assert.equal(tz.lt1src, "desacoblament", "amb streams de la llarga, el LT1 surt del desacoblament");
+  assert.equal(tz.lt1src, "65% FCR", "el LT1 no depèn de quins streams hi hagi");
 });
 
 test("descarta registres sense id o data i duplicats", () => {

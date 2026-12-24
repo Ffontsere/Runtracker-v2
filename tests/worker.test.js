@@ -58,7 +58,7 @@ test("connecta amb Strava i el secret no surt mai cap a l'app", async () => {
   assert.equal(calls[0].body.grant_type, "authorization_code");
   const r = await call("/strava/token", { method: "POST" });
   const body = await r.json();
-  assert.deepEqual(body, { access_token: "A1", expires_at: NOW / 1000 + 21600, athlete: { id: 7, firstname: "Francesc" } });
+  assert.deepEqual(body, { access_token: "A1", expires_at: NOW / 1000 + 21600, athlete: { id: 7, firstname: "Francesc" }, scope: "read,activity:read_all" });
   assert.ok(!JSON.stringify(body).includes("R1") && !JSON.stringify(body).includes("secret"));
 });
 
@@ -89,6 +89,11 @@ test("sense permís de lectura d'activitats, avisa", async () => {
   const state = new URL(r1.headers.get("Location")).searchParams.get("state");
   const r = await call(`/strava/callback?code=C&state=${state}&scope=read`, { key: null });
   assert.match(decodeURIComponent(r.headers.get("Location")), /permís per llegir/);
+  // Només les públiques: no n'hi ha prou, perquè les privades desapareixerien de l'app
+  const s2 = new URL((await connectLink()).headers.get("Location")).searchParams.get("state");
+  const r2 = await call(`/strava/callback?code=C&state=${s2}&scope=read,activity:read`, { key: null });
+  assert.match(decodeURIComponent(r2.headers.get("Location")), /també les privades/);
+  assert.equal(env.FF_DATA.m.has("runtracker:strava:tokens"), false);
 });
 
 test("renova el token quan està a punt de caducar i guarda el refresh nou", async () => {

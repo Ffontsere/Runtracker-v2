@@ -331,7 +331,7 @@ const TABS=[
   {id:"cfg",l:"Perfil",ic:"person"}
 ];
 const ALL_TABS=TABS;
-const DSET={hrMax:190,hrRest:50,weeklyTarget:45,yearlyGoal:2200,name:"Francesc",weight:70,zones:null,stravaClientId:"220720",stravaSecret:"",stravaToken:"",stravaRefresh:"",stravaExpires:0,predKm:21.1,predAsc:500,aiKey:"",aiModel:"claude-sonnet-4-6",aiProvider:"anthropic",birth:"1981-08-18",sex:"M",lt2:null,lt1Manual:null,fieldTestLT2:null,hrRestLog:[],race:null,wxLat:null,wxLng:null,wxPlace:"",wxLocTs:0};
+const DSET={hrMax:190,hrRest:50,weeklyTarget:45,yearlyGoal:2200,name:"Francesc",weight:70,zones:null,stravaClientId:"220720",stravaSecret:"",stravaToken:"",stravaRefresh:"",stravaExpires:0,predKm:21.1,predAsc:500,aiKey:"",aiModel:"claude-sonnet-4-6",aiProvider:"anthropic",birth:"1980-01-01",sex:"M",lt2:null,lt1Manual:null,fieldTestLT2:null,hrRestLog:[],race:null,wxLat:null,wxLng:null,wxPlace:"",wxLocTs:0};
 let acts=[], settings={...DSET}, curTab="feed", charts={}, selectedAct=null, progPeriod=28, planState=null, planEditDay=null;
 
 function load(){try{acts=JSON.parse(localStorage.getItem("rt4:a"))||[]}catch{acts=[]}try{settings={...DSET,...JSON.parse(localStorage.getItem("rt4:s"))}}catch{settings={...DSET}}}

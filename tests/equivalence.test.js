@@ -101,7 +101,6 @@ for (const { name, data, nows } of DATASETS) for (const nowLocal of nows) {
 
   test(tag("zones, VO₂max, eficiència i durabilitat"), () => {
     same(P.lt2Estimate(ctx), v1("lt2Estimate()"), "lt2Estimate");
-    same(P.lt1Decoupling(ctx), v1("lt1Decoupling()"), "lt1Decoupling");
     same(P.thresholdZones(ctx), v1("thresholdZones()"), "thresholdZones");
     const b = P.activeZoneBounds(ctx);
     same(b, v1("activeZoneBounds()"), "activeZoneBounds");

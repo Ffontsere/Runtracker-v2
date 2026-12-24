@@ -3,7 +3,7 @@
 import { h, say } from "./dom.js";
 import { bodySummary } from "../engine/body.js";
 import { dateStr } from "../engine/dates.js";
-import { loadBody, addEntry, deleteEntry, FIELDS, FIRST_ENTRY, FIRST_HEIGHT, sexOf } from "../data/body.js";
+import { loadBody, addEntry, deleteEntry, FIELDS, sexOf } from "../data/body.js";
 import { getSettings } from "../data/config.js";
 import { syncSoon } from "../data/sync.js";
 
@@ -44,22 +44,14 @@ export async function renderBody(root, app) {
   root.replaceChildren(h("div.stack", h("p.eyebrow", height ? `Alçada ${fmt(height)} cm` : "Cos"), h("h1", "Cos")));
 
   if (!entries.length) {
-    const msg = h("div.msg");
-    const b = h("button.btn.primary", { type: "button", onclick: async () => {
-      b.disabled = true;
-      try {
-        await addEntry(db, FIRST_ENTRY);
-        if (!height) { const cur = await getSettings(db); await db.setKV("settings", { ...cur, height: FIRST_HEIGHT }); }
-        sync(); await again();
-      } catch (e) { say(msg, e.message, "bad"); b.disabled = false; }
-    } }, "Afegeix-les");
     root.append(h("section.card", { "aria-labelledby": "h-first" },
       h("h2", { id: "h-first" }, "Comença amb les teves mesures"),
-      h("p", `El 18 d'octubre em vas donar: ${fmt(FIRST_ENTRY.weight)} kg, cintura ${fmt(FIRST_ENTRY.waist)} cm, coll ${FIRST_ENTRY.neck} cm, maluc ${FIRST_ENTRY.hip} cm i ${fmt(FIRST_ENTRY.scaleFat)} % de greix a la bàscula` + (height ? "." : `, amb una alçada de ${fmt(FIRST_HEIGHT)} cm.`)),
-      msg, h("div.row", b)));
+      h("p", "Omple el formulari de sota amb el pes i, si vols, la cintura, el coll i el maluc.",
+        height ? null : [" Posa també l'alçada al ", h("a", { href: "#/perfil" }, "Perfil"), "."]),
+      h("p.small.muted", "Si ja en tenies en un altre mòbil, arriben soles amb la còpia.")));
   } else {
     // Registre ràpid: el pes d'avui, un sol camp. La resta de mesures, al formulari complet de sota.
-    const qIn = h("input.input", { id: "q-weight", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "70,5" });
+    const qIn = h("input.input", { id: "q-weight", type: "text", inputmode: "decimal", autocomplete: "off", placeholder: "72,0" });
     const qMsg = h("div.msg");
     const qBtn = h("button.btn.primary", { type: "submit" }, "Desa el pes");
     const already = entries.some(e => e.date === today && e.weight != null);

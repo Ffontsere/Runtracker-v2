@@ -42,3 +42,12 @@ Cada punt té el seu test a `tests/bugs-v1.test.js`.
 - **#5 Easy TRIMP recomanat:** creat a `js/engine/easy.js` i mostrat a Avui (targeta «Sessió fàcil d'avui»). Rang = sessió mitjana de les últimes 4 setmanes (CTL × 7 entre els dies que has sortit) × una fracció que depèn de l'estat (`EASY_FRACTION`: fresc 70–100 %, assimilant 60–90 %, carregat 50–75 %, sobrecarregat 30–50 %), limitat perquè l'ACWR de després no passi d'1,3. Si ja hi passa, diu «Millor descansar». Els minuts surten del TRIMP per minut a la meitat de la teva Z2. Els percentatges són una heurística, per calibrar amb l'historial.
 
 Nota sobre el #8: hi ha altres comptes de dies amb `Date.parse(a.date)` (finestres de 365 dies a `migrate.js` i `strava.js`, i la finestra de `climate.js`). Només es desvien unes hores a la vora del límit, així que no s'han tocat.
+
+## Corregits a la v2 (auditoria, 25/12/2026)
+
+Cada punt té el seu test a `tests/correccions-2026-12.test.js`.
+
+- **LT1 per desacoblament, fora:** la v1 l'estimava amb els streams que hi hagués al mòbil. Les zones sortien diferents en sincronitzar i en recalcular, i un tempo sense deriva el feia pujar massa. Ara, sense LT1 manual, sempre és el 65 % de la FC de reserva. `SV` passa a 3: les sortides de l'últim any es tornen a analitzar soles.
+- **Streams:** la poda es queda els de les sortides més recents. Un error passatger ja no descarta una sortida (fins a 5 intents; només el 404 és definitiu).
+- **Sincronització:** una sortida editada a Strava es refà conservant les notes; no s'esborra res si la resposta és parcial, buida o en falta la majoria.
+- **Notes:** les que es posen mentre s'analitza una sortida ja no es perden (`DB.update`, lectura i escriptura en una sola transacció).

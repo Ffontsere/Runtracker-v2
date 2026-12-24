@@ -34,6 +34,11 @@ function stopTimer() {
   return t;
 }
 
+// ── Sessió guiada oberta: el botó enrere la tanca i, si es canvia de pantalla, no es queda a sobre ──
+let guidedClose = null;
+/** Tanca la sessió guiada si n'hi ha una d'oberta (en canviar de pantalla). El que has fet queda a l'esborrany. */
+export function closeGuided() { if (guidedClose) guidedClose(); }
+
 /**
  * @param {HTMLElement} root
  * @param {{db, now?:()=>number, chosen?:'A'|'B'}} app
@@ -292,8 +297,12 @@ export async function renderStrength(root, app) {
     const ov = h("div.guided", { role: "dialog", "aria-modal": "true", "aria-labelledby": "g-title" });
     const buzz = () => { beep(); try { navigator.vibrate && navigator.vibrate([250, 120, 250]); } catch { /* sense vibració */ } };
     const clear = () => { clearInterval(iv); iv = null; };
-    const close = (done = false) => {
-      clear(); document.removeEventListener("keydown", onKey);
+    const onPop = () => close(false, true);
+    const close = (done = false, gone = false) => {
+      clear(); document.removeEventListener("keydown", onKey); window.removeEventListener("popstate", onPop);
+      guidedClose = null;
+      // Es treu l'entrada de l'historial que s'hi havia posat en obrir-la, si no s'ha sortit ja amb el botó enrere.
+      if (!gone && window.history.state && window.history.state.guided) window.history.back();
       try { lock && lock.release(); } catch { /* ja alliberat */ }
       ov.remove(); document.body.classList.remove("noscroll");
       paint();
@@ -385,6 +394,9 @@ export async function renderStrength(root, app) {
 
     document.body.append(ov); document.body.classList.add("noscroll");
     document.addEventListener("keydown", onKey);
+    window.history.pushState({ guided: true }, "");
+    window.addEventListener("popstate", onPop);
+    guidedClose = () => close(false, true);
     try { navigator.wakeLock && navigator.wakeLock.request("screen").then(l => { lock = l; }).catch(() => {}); } catch { /* sense wake lock */ }
     setScreen();
   }

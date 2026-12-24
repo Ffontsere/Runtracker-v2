@@ -9,10 +9,6 @@ export const FIELDS = [
   ["scaleFat", "% greix de la bàscula", 3, 60, 0.1, "%"],
 ];
 
-/** Les mesures que vas donar el 18/10/2026 (proposta de la v2). */
-export const FIRST_ENTRY = { date: "2026-10-18", weight: 70.5, waist: 78.5, neck: 36, hip: 93, scaleFat: 16.6 };
-export const FIRST_HEIGHT = 179.5;
-
 export async function loadBody(db) {
   return (await db.getAll("body")).filter(e => !e.deleted).sort((a, b) => a.date.localeCompare(b.date) || (a.updatedAt || 0) - (b.updatedAt || 0));
 }
