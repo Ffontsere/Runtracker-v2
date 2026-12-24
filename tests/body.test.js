@@ -3,28 +3,28 @@ import assert from "node:assert/strict";
 import { navyBodyFat, waistToHeight, waistToHip, leanMass, proteinTarget,
   weightAverage, weightTrend, muscleLossSignal, bodySummary, readWaistHeight } from "../js/engine/body.js";
 
-test("Marina amb les mesures de Francesc (18/10/2026)", () => {
-  assert.equal(navyBodyFat({ waist: 78.5, neck: 36, height: 179.5 }), 12.6);
-  assert.equal(navyBodyFat({ waist: 77, neck: 36, height: 179.5 }), 11.3);
+test("Marina amb mesures d'exemple", () => {
+  assert.equal(navyBodyFat({ waist: 80, neck: 38, height: 180 }), 12.1);
+  assert.equal(navyBodyFat({ waist: 77, neck: 38, height: 180 }), 9.4);
 });
 
 test("Marina rebutja mesures impossibles", () => {
-  assert.equal(navyBodyFat({ waist: 30, neck: 36, height: 179.5 }), null);
-  assert.equal(navyBodyFat({ waist: 0, neck: 36, height: 179.5 }), null);
+  assert.equal(navyBodyFat({ waist: 30, neck: 38, height: 180 }), null);
+  assert.equal(navyBodyFat({ waist: 0, neck: 38, height: 180 }), null);
   assert.equal(navyBodyFat({ waist: 70, neck: 32, height: 165, sex: "female" }), null); // falta el maluc
   assert.ok(navyBodyFat({ waist: 70, neck: 32, height: 165, hip: 95, sex: "female" }) > 15);
 });
 
 test("índexs de cintura", () => {
-  assert.equal(waistToHeight(78.5, 179.5), 0.44);
-  assert.equal(waistToHip(78.5, 93), 0.84);
+  assert.equal(waistToHeight(80, 180), 0.44);
+  assert.equal(waistToHip(80, 96), 0.83);
   assert.equal(readWaistHeight(0.44).level, "ok");
   assert.equal(readWaistHeight(0.55).level, "warn");
-  assert.equal(leanMass(70.5, 12.6), 61.6);
+  assert.equal(leanMass(72, 12.6), 62.9);
 });
 
 test("proteïna 1,6 g/kg amb rang 1,4–1,8", () => {
-  assert.deepEqual(proteinTarget(70.5), { g: 113, lo: 99, hi: 127 });
+  assert.deepEqual(proteinTarget(72), { g: 115, lo: 101, hi: 130 });
   assert.equal(proteinTarget(0), null);
 });
 
@@ -53,14 +53,14 @@ test("senyal de pèrdua de múscul: pes baixa, cintura igual", () => {
   assert.equal(muscleLossSignal(e, "2026-10-20", 4), null);
 });
 
-test("resum amb la primera entrada real", () => {
-  const e = [{ date: "2026-10-18", weight: 70.5, waist: 78.5, neck: 36, hip: 93, scaleFat: 16.6 }];
-  const s = bodySummary(e, { height: 179.5 }, "2026-10-19");
-  assert.equal(s.weight, 70.5);
-  assert.equal(s.navyFat, 12.6);
+test("resum amb una sola entrada", () => {
+  const e = [{ date: "2026-10-18", weight: 72, waist: 80, neck: 38, hip: 96, scaleFat: 18 }];
+  const s = bodySummary(e, { height: 180 }, "2026-10-19");
+  assert.equal(s.weight, 72);
+  assert.equal(s.navyFat, 12.1);
   assert.equal(s.waistHeight, 0.44);
-  assert.equal(s.waistHip, 0.84);
-  assert.equal(s.protein.g, 113);
+  assert.equal(s.waistHip, 0.83);
+  assert.equal(s.protein.g, 115);
   assert.equal(s.trend, null);
   assert.equal(s.signal, null);
 });

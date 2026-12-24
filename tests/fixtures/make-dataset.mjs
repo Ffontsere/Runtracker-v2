@@ -87,7 +87,7 @@ export function makeDataset() {
   }
   const settings = {
     hrMax: HRMAX, hrRest: HRREST, weeklyTarget: 45, yearlyGoal: 2200, name: "Francesc", weight: 70, zones: null,
-    birth: "1981-08-18", hrRestLog, _zMigrated: true, stravaClientId: "220720",
+    birth: "1980-01-01", hrRestLog, _zMigrated: true, stravaClientId: "220720",
   };
   const tempCache = {};
   acts.forEach((a, i) => { if (i % 3 === 0) tempCache[a.id] = { t: Math.round(pick(4, 31)), dp: Math.round(pick(0, 19)), elev: Math.round(pick(150, 1300)), w: Math.round(pick(2, 36)) }; });

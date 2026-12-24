@@ -95,13 +95,13 @@ test("pantalla sense dades: porta al Perfil", async () => {
 
 test("pantalla amb dades: veredicte, setmana, millor hora i proteïna", async () => {
   const { acts, settings } = makeDataset();
-  const { root } = await screen(async db => { await db.putMany("activities", acts); await db.setKV("settings", { ...settings, hrMax: 176, hrRest: 45, wxLat: 41.68, wxLng: 2.28, weight: 70.5 }); });
+  const { root } = await screen(async db => { await db.putMany("activities", acts); await db.setKV("settings", { ...settings, hrMax: 176, hrRest: 45, wxLat: 41.68, wxLng: 2.28, weight: 72 }); });
   const st = trainingStatus({ acts, settings: { ...settings, hrMax: 176, hrRest: 45 }, now: NOW }, { useBodySignals: false });
   assert.equal(root.querySelector(".verdict-label").textContent, st.label);
   assert.match(root.textContent, /dissabte, 24 d’octubre|dissabte 24 d'octubre|dissabte, 24 d'octubre/i);
   assert.match(root.textContent, /Aquesta setmana.*de 45 km/s);
   assert.match(root.querySelector(".best-time").textContent, /^(0[5-9]|10):00$/);
-  assert.match(root.textContent, /113 g.*\(99–127 g\)/s);
+  assert.match(root.textContent, /115 g.*\(101–130 g\)/s);
   const e = easyTrimp({ acts, settings: { ...settings, hrMax: 176, hrRest: 45 }, now: NOW });
   const card = [...root.querySelectorAll("section.card")].find(c => /Sessió fàcil d.avui/.test(c.textContent));
   assert.ok(card, "hi ha la targeta de sessió fàcil");

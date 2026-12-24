@@ -116,21 +116,6 @@ export function lt1Conservative({ settings }) {
   return Math.round(rest + 0.65 * (mx - rest));
 }
 
-/** LT1 per desacoblament a les sortides llargues amb streams (v1: lt1Decoupling). */
-export function lt1Decoupling({ acts, now, streamCache = {} }) {
-  const longRuns = acts.filter(a => daysAgo(a.date, now) <= 730 && a.source === "strava" && (a.duration || 0) >= 2700 && streamCache[a.id.replace("strava-", "")]);
-  const below = [], above = [];
-  longRuns.forEach(a => {
-    const d = calcCardiacDrift(streamCache[a.id.replace("strava-", "")]);
-    if (!d) return;
-    if (d.decoupling < 5) below.push(d.hr2 || d.hr1); else above.push(d.hr1);
-  });
-  if (!below.length) return null;
-  const est = Math.max(...below);
-  return { value: Math.round(est), nStable: below.length, nDrift: above.length,
-    conf: (below.length >= 3 && above.length >= 1) ? "alta" : (below.length >= 2) ? "mitjana" : "baixa" };
-}
-
 /** LT2 del test de camp o estimat dels esforços durs de 20–60 min (v1: lt2Estimate). */
 export function lt2Estimate({ acts, settings, now }) {
   if (settings.fieldTestLT2) return { value: settings.fieldTestLT2, src: "test de camp" };
@@ -148,7 +133,8 @@ export function thresholdZones(ctx) {
   if (!lt2 || !lt2.value) return null;
   const t = lt2.value, mx = settings.hrMax;
   let lt1src = "manual", lt1 = settings.lt1Manual;
-  if (!lt1) { const d = lt1Decoupling(ctx); if (d) { lt1 = d.value; lt1src = "desacoblament"; } }
+  // La v1 estimava el LT1 amb la deriva de les sortides amb streams. Aquí no: el resultat depenia de quins streams
+  // hi havia al mòbil (les zones canviaven en recalcular) i un tempo sense deriva el feia pujar massa.
   if (!lt1) { lt1 = lt1Conservative(ctx); lt1src = "65% FCR"; }
   if (!lt1 || lt1 >= t) { lt1 = Math.round(t * 0.88); lt1src = "88% LT2"; }
   const z1hi = Math.round(lt1 * 0.92);

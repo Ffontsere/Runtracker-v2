@@ -103,16 +103,19 @@ export async function fillActivityWx(db, { fetchImpl = fetch, now = Date.now(), 
   const cache = (await db.getKV("tempCache")) || {};
   const queue = missingWx(acts, cache, now);
   let done = 0, empty = 0, failed = 0;
-  const updated = [];
+  const found = {}; // només el que s'ha trobat ara: la resta de la cache es rellegeix en desar
+  const withWx = [];
   for (const a of queue.slice(0, max)) {
     try {
       const wx = await fetchActivityWx(a, { fetchImpl, now });
-      cache[a.id] = wx;
-      if (wx) { done++; updated.push({ ...a, ...vo2ForActivity(a, settings, cache) }); } else empty++;
+      found[a.id] = wx;
+      if (wx) { done++; withWx.push(a.id); } else empty++;
     } catch { failed++; }
     onProgress(done + empty + failed, Math.min(max, queue.length));
     await sleep(250);
   }
-  await db.putAtomic({ kv: [{ key: "tempCache", value: cache, updatedAt: now }], activities: updated });
+  await db.update("kv", "tempCache", r => ({ key: "tempCache", value: { ...((r && r.value) || {}), ...found }, updatedAt: now }));
+  // Sobre la sortida tal com és ara: una nota posada mentre es buscava el temps no es perd.
+  for (const id of withWx) await db.update("activities", id, cur => cur && { ...cur, ...vo2ForActivity(cur, settings, found) });
   return { done, empty, failed, remaining: Math.max(0, queue.length - done - empty) };
 }

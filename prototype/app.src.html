@@ -153,8 +153,8 @@ function seed() {
   return {
     v: 1,
     strength: { state: initState(), history: [] },
-    body: { entries: [{ date: "2026-10-18", weight: 70.5, waist: 78.5, neck: 36, hip: 93, scaleFat: 16.6, seed: true }] },
-    profile: { height: 179.5, sex: "male", dayA: 1, dayB: 4 },
+    body: { entries: [{ date: "2026-10-18", weight: 72, waist: 80, neck: 38, hip: 96, scaleFat: 18, seed: true }] },
+    profile: { height: 180, sex: "male", dayA: 1, dayB: 4 },
     ui: { tab: "forca", session: null, sim: false },
     draft: {},
   };
@@ -371,14 +371,14 @@ function renderCos() {
   <form class="finish" id="bodyform" novalidate><h2>Nova mesura</h2>
     <div class="grid2">
       <div class="field"><label for="b-date">Data</label><input id="b-date" type="date" value="${todayIso}" max="${todayIso}"></div>
-      <div class="field"><label for="b-weight">Pes (kg)</label><input id="b-weight" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="70,5"></div>
+      <div class="field"><label for="b-weight">Pes (kg)</label><input id="b-weight" type="number" inputmode="decimal" step="0.1" min="30" max="200" placeholder="72"></div>
     </div>
     <div class="grid3">
-      <div class="field"><label for="b-waist">Cintura (cm)</label><input id="b-waist" type="number" inputmode="decimal" step="0.5" min="40" max="200" placeholder="78,5"></div>
+      <div class="field"><label for="b-waist">Cintura (cm)</label><input id="b-waist" type="number" inputmode="decimal" step="0.5" min="40" max="200" placeholder="80"></div>
       <div class="field"><label for="b-neck">Coll (cm)</label><input id="b-neck" type="number" inputmode="decimal" step="0.5" min="20" max="80" placeholder="36"></div>
       <div class="field"><label for="b-hip">Maluc (cm)</label><input id="b-hip" type="number" inputmode="decimal" step="0.5" min="50" max="200" placeholder="93"></div>
     </div>
-    <div class="field"><label for="b-scale">% greix de la bàscula (opcional)</label><input id="b-scale" type="number" inputmode="decimal" step="0.1" min="3" max="60" placeholder="16,6"></div>
+    <div class="field"><label for="b-scale">% greix de la bàscula (opcional)</label><input id="b-scale" type="number" inputmode="decimal" step="0.1" min="3" max="60" placeholder="18"></div>
     <div class="small muted">Pesa't al matí, en dejú. La cintura, a l'altura del melic després d'expirar. Omple només el que hagis mesurat.</div>
     <button class="btn" type="submit" id="b-save">Desa la mesura</button>
   </form>
