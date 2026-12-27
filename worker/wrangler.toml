@@ -5,6 +5,7 @@ compatibility_date = "2025-09-01"
 [vars]
 STRAVA_CLIENT_ID = "220720"
 APP_URL = "https://ffontsere.github.io/Runtracker-v2/"
+PAUSA_URL = "https://pausa.ffontsere.workers.dev/"
 
 # KV dels projectes personals (el mateix FF_DATA). L'id l'omple sol `node worker/setup.mjs`.
 [[kv_namespaces]]

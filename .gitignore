@@ -7,5 +7,6 @@ NOTES-nit.md
 
 # Clau de l'app generada per worker/setup.mjs
 worker/.app-key
+worker/.pausa-key
 worker/.garmin-push-key
 __pycache__/
