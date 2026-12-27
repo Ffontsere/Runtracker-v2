@@ -8,7 +8,9 @@ import { dateStr } from "../engine/dates.js";
 import { getForecast, setLocation, askPosition } from "../data/weather.js";
 import { getSettings } from "../data/config.js";
 import { loadWellness, pullWellness } from "../data/garmin.js";
-import { wellnessSummary, wellnessAdvice } from "../engine/wellness.js";
+import { loadHealth } from "../data/health.js";
+import { healthSummary, activeEpisode, returnPlan } from "../engine/health.js";
+import { healthCard, illCard, returnCard, episodeForm, wellnessError } from "./health.js";
 import { loadStrength } from "../data/strength.js";
 import { nextSession, strengthDaily, strengthContext, runTypeFor } from "../engine/schedule.js";
 import { WXW } from "../engine/weather.js";
@@ -47,6 +49,20 @@ export async function renderToday(root, app) {
   const { sessions } = await loadStrength(db);
   const s = todaySummary({ acts, settings, now, extraDaily: strengthDaily(sessions) });
 
+  // Salut: si has dit que no et trobes bé, això mana sobre l'Estat, la sessió i el pla. Els senyals de Garmin sols, no.
+  const episodes = await loadHealth(db);
+  let wellness = await loadWellness(db);
+  const ill = activeEpisode(episodes, now);
+  const back = returnPlan(episodes, wellness, now);
+  const again = () => renderToday(root, app);
+  const illBox = h("div");
+  const healthNote = h("p.verdict-note", { hidden: true });
+  const illBtn = ill ? null : h("button.btn", { type: "button", onclick: () => {
+    illBox.replaceChildren(h("section.card", { "aria-labelledby": "h-ill" }, h("h2", { id: "h-ill" }, "Què tens?"),
+      episodeForm({ db, fetchImpl, now, onDone: again, onCancel: () => illBox.replaceChildren() })));
+    if (illBox.scrollIntoView) illBox.scrollIntoView({ behavior: "smooth", block: "start" });
+  } }, "No em trobo bé");
+
   // Mapa: les teves rutes i la darrera, pintada per zones si n'hi ha les dades segon a segon.
   const lastStreams = s.last ? await db.get("streams", s.last.id) : null;
   const bounds = activeZoneBounds({ acts, settings, now, streamCache: {} });
@@ -57,67 +73,60 @@ export async function renderToday(root, app) {
   if (s.status) {
     const st = s.status;
     const advice = st.phrase.split(" — ")[1] || "";
-    root.append(h("section.card.verdict", { "aria-labelledby": "h-state", dataset: { tone: TONE[st.key] || "" } },
+    root.append(h("section.card.verdict", { "aria-labelledby": "h-state", dataset: { tone: ill ? "bad" : back ? "warn" : TONE[st.key] || "" } },
       map ? h("div.hero-art", { style: "margin:-4px -20px 0" }, map) : null,
       h("div.card-head", h("p.eyebrow", { id: "h-state" }, "Estat"),
         s.recovery && s.recovery.remaining > 0 ? h("span.status.warn", `Recuperant ${s.recovery.remaining} h`) : h("span.status.ok", "Recuperat")),
-      h("p.verdict-label", st.label),
-      h("p", advice.charAt(0).toUpperCase() + advice.slice(1)),
+      h("p.verdict-label", ill ? "Descansa" : back ? "Amb calma" : st.label),
+      h("p", ill ? "Has dit que no et trobes bé: avui no entrenis, digui el que digui la càrrega."
+        : back ? "Tornes d'uns dies malalt: res d'intensitat, encara que la càrrega digui que estàs fresc."
+        : advice.charAt(0).toUpperCase() + advice.slice(1)),
+      healthNote,
       h("div.stats",
         h("div.stat", h("b", sign(s.tsb) || "0"), h("span", "Forma (TSB)")),
         h("div.stat", h("b", st.acwr == null ? "—" : dec(st.acwr, 2)), h("span", "ACWR")),
         h("div.stat", h("b", dec(s.ctl)), h("span", "Fitness (CTL)"))),
-      s.ctlDelta28 == null ? null : h("p.small.muted", `El fitness ${s.ctlDelta28 > 0 ? "puja" : s.ctlDelta28 < 0 ? "baixa" : "es manté"}: ${sign(s.ctlDelta28) || "0"} en les últimes 4 setmanes.`)));
-  }
+      s.ctlDelta28 == null ? null : h("p.small.muted", `El fitness ${s.ctlDelta28 > 0 ? "puja" : s.ctlDelta28 < 0 ? "baixa" : "es manté"}: ${sign(s.ctlDelta28) || "0"} en les últimes 4 setmanes.`),
+      illBtn ? h("div.row", illBtn) : null));
+  } else if (illBtn) root.append(h("section.card", h("div.row", illBtn)));
+  root.append(illBox);
+  if (ill) illBox.append(illCard({ db, fetchImpl, now, ep: ill, onDone: again }));
+  else if (back) illBox.append(returnCard({ db, fetchImpl, now, plan: back, onDone: again }));
 
   // ── Avisos ──
   const fcCache = await db.getKV("wxfc");
   const pain = acts.filter(a => Array.isArray(a.pain) && a.pain.length).map(a => ({ date: a.date, where: a.pain.join(", ") }))
     .sort((x, y) => y.date.localeCompare(x.date));
   const nsA = nextSession(sessions, settings, now);
-  const al = alerts({ acts, now, settings, sessions, strengthDue: nsA.due && !nsA.doneToday, forecast: fcCache ? fcCache.hours : null, pain });
+  const al = alerts({ acts, now, settings, sessions, strengthDue: nsA.due && !nsA.doneToday, forecast: fcCache ? fcCache.hours : null, pain })
+    .filter(x => !(ill || back) || !["gap", "strength", "rain"].includes(x.key)); // malalt o tornant, res que empenyi a sortir
   if (al.length) root.append(h("section.card", { "aria-labelledby": "h-alerts" },
     h("h2", { id: "h-alerts" }, al.length === 1 ? "Avís" : "Avisos"),
     h("ul.list", ...al.map(x => h("li", h("p", { class: "alert " + x.tone }, x.text))))));
 
-  // ── Recuperació (Garmin) ──
+  // ── Salut (Garmin) ──
   // Opcional: només surt si el Worker té dades de Garmin (o un error per explicar). Es pinta amb el que hi ha al mòbil i, en segon pla,
-  // es baixa el més nou i es repinta. Mai bloqueja ni canvia l'Estat de dalt.
+  // es baixa el més nou i es repinta. Mai bloqueja ni canvia l'Estat de dalt: com a molt hi afegeix una línia.
   const wellBox = h("div");
   root.append(wellBox);
-  const hm = sec => `${Math.floor(sec / 3600)} h ${String(Math.round(sec % 3600 / 60)).padStart(2, "0")}`;
-  let wellError = null;
-  const paintWellness = w => {
-    const ws = wellnessSummary(w, now);
-    if (!ws) {
-      wellBox.replaceChildren(...(wellError ? [h("section.card", { "aria-labelledby": "h-well" },
-        h("h2", { id: "h-well" }, "Recuperació"), h("p.small.alert.warn", wellError))] : []));
-      return;
-    }
-    const row = x => {
-      const val = x.key === "sleep" ? hm(x.value) : `${fmtInt(x.value)}${x.unit ? " " + x.unit : ""}`;
-      const note = x.base != null ? ` · habitual ${fmtInt(x.base)}` : x.key === "sleep" && x.score != null ? ` · puntuació ${x.score}` : "";
-      return h("div.stat", { dataset: { tone: x.tone } }, h("b", val), h("span", x.label + note + (x.level && x.level !== "normal" && x.key !== "readiness" ? ` (${x.level})` : x.key === "readiness" && x.level ? ` (${String(x.level).toLowerCase()})` : "")));
-    };
-    wellBox.replaceChildren(h("section.card", { "aria-labelledby": "h-well", dataset: { tone: ws.stale ? "" : ws.tone } },
-      h("div.card-head", h("h2", { id: "h-well" }, "Recuperació"),
-        h("span.small.muted", ws.stale ? `Dades de fa ${ws.ageDays} dies` : "Garmin")),
-      h("div.stats.pairs", ...ws.signals.map(row)),
-      ws.stale ? h("p.small.muted", "Les últimes dades de Garmin són velles: sincronitza el rellotge amb Garmin Connect.")
-        : h("p.small", wellnessAdvice(ws)),
-      wellError ? h("p.small.alert.warn", wellError) : null,
-      h("p.small.muted", "És una lectura a part: no canvia l'Estat d'entrenament.")));
+  const paintWellness = error => {
+    const hs = healthSummary(wellness, episodes, now), card = healthCard(hs, error);
+    wellBox.replaceChildren(...(card ? [card] : []));
+    const alarm = !ill && !back && hs && !hs.stale && ["acute", "drift", "both"].includes(hs.pattern);
+    healthNote.hidden = !alarm;
+    healthNote.textContent = alarm ? "Això surt només de la càrrega. Els teus senyals de salut no acompanyen: mira Salut abans de fer intensitat." : "";
   };
-  paintWellness(await loadWellness(db));
+  paintWellness(null);
   pullWellness(db, { fetchImpl, now }).then(async r => {
-    // Sense clau o amb un Worker antic no hi ha res a dir; la resta d'errors es mostren a la targeta.
-    wellError = r.ok ? r.warning || null : r.reason === "garmin" || r.reason === "auth" ? r.message : null;
-    if (r.changed || wellError) paintWellness(await loadWellness(db));
-  }).catch(e => console.warn("Recuperació (Garmin):", e));
+    const error = wellnessError(r);
+    if (r.changed) wellness = await loadWellness(db);
+    if (r.changed || error) paintWellness(error);
+  }).catch(e => console.warn("Salut (Garmin):", e));
 
   // ── Sessió fàcil ──
-  if (s.easy) {
-    const e = s.easy;
+  if (s.easy && !ill) {
+    const k = back ? back.frac : 1, r5 = x => x == null ? x : Math.round(x * k / 5) * 5;
+    const e = k === 1 ? s.easy : { ...s.easy, lo: r5(s.easy.lo), hi: r5(s.easy.hi), minLo: r5(s.easy.minLo), minHi: r5(s.easy.minHi) };
     const rest = e.hi <= 0;
     const range = e.lo >= e.hi ? fmtInt(e.hi) : `${fmtInt(e.lo)}–${fmtInt(e.hi)}`;
     root.append(h("section.card", { "aria-labelledby": "h-easy" },
@@ -126,15 +135,15 @@ export async function renderToday(root, app) {
         : h("p.big", h("b", range), e.minHi ? h("span.muted", ` · uns ${e.minLo === e.minHi ? e.minHi : e.minLo + "–" + e.minHi} min a Z2`) : null),
       h("p.small.muted",
         (e.doneToday ? `Avui ja portes ${fmtInt(e.doneToday)} de TRIMP. ` : "") +
-        (rest ? "Amb la càrrega d'aquests dies, una sessió més deixaria l'ACWR per sobre d'1,3. "
+        (rest && back ? "Encara ets a la tornada. " : rest ? "Amb la càrrega d'aquests dies, una sessió més deixaria l'ACWR per sobre d'1,3. "
           : e.capped ? "El límit és l'ACWR: passar-te'n el deixaria per sobre d'1,3. " : "") +
         (e.z2hi && !rest ? `Per sota de ${e.z2hi} ppm. ` : "") +
-        `Surt d'una sessió teva mitjana (${fmtInt(e.session)}) segons com estàs avui.`)));
+        `Surt d'una sessió teva mitjana (${fmtInt(e.session)}) segons com estàs avui${back && !rest ? ", reduïda per la tornada" : ""}.`)));
   }
 
   // ── Força ──
   const ns = nextSession(sessions, settings, now);
-  if (ns.due || ns.doneToday) {
+  if ((ns.due && !ill && !(back && back.frac < 0.75)) || ns.doneToday) {
     const sc = strengthContext({ acts, now, sessions });
     const fat = fatigueState(sc);
     root.append(h("section.card", { "aria-labelledby": "h-str" },
@@ -168,7 +177,7 @@ export async function renderToday(root, app) {
 
   // ── Planificador: la resta de la setmana ──
   const plan = planWeek({ acts, settings, now, sessions });
-  if (plan.days.length || plan.strength.length) {
+  if (!ill && !back && (plan.days.length || plan.strength.length)) {
     const TYPE = { long: "Llarga", quality: "Qualitat", easy: "Rodatge fàcil" };
     const dayName = ds => new Date(ds + "T12:00:00").toLocaleDateString("ca-ES", { weekday: "long" });
     const ics = h("button.btn", { type: "button" }, "Afegeix-ho al calendari");
@@ -262,5 +271,6 @@ export async function renderToday(root, app) {
       h("p.small", `${dec(b.temp, 0)} °C per a ${w.n.toLowerCase()} de ${w.dur} min (${origin})${why}.` +
         (b.now && b.day === "avui" && b.hour !== new Date(now).getHours() ? ` Ara mateix: ${b.now.score} (${b.now.cat.l.toLowerCase()}), ${dec(b.now.temp, 0)} °C.` : "")));
   }
-  await paintWx();
+  if (ill) wxBox.replaceChildren(h("p.small.muted", "Quan et trobis bé."));
+  else await paintWx();
 }

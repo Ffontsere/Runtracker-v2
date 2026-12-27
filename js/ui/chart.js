@@ -27,8 +27,9 @@ function frame(root, { height, label }) {
 /**
  * Gràfic de línies.
  * @param {HTMLElement} root
- * @param {{labels:string[], series:{key:string,name:string,cls:string,values:(number|null)[],dashFrom?:number}[],
- *          yFmt?:(v:number)=>string, xFmt?:(l:string)=>string, zero?:boolean, height?:number, label:string, band?:[number,number]}} o
+ * @param {{labels:string[], series:{key:string,name:string,cls:string,values:(number|null)[],dashFrom?:number,dots?:boolean}[],
+ *          yFmt?:(v:number)=>string, xFmt?:(l:string)=>string, zero?:boolean, height?:number, label:string, band?:[number,number],
+ *          spans?:[number,number][], legend?:boolean}} o  spans: trams de dies marcats, per índex
  */
 export function lineChart(root, o) {
   const { W, H, pad, svg, tip, wrap } = frame(root, { height: o.height || 170, label: o.label });
@@ -45,6 +46,11 @@ export function lineChart(root, o) {
   const fx = o.xFmt || (l => l);
   // banda (p. ex. zona òptima del TSB)
   if (o.band) svg.append(s("rect", { x: pad.l, y: Y(o.band[1]), width: W - pad.l - pad.r, height: Y(o.band[0]) - Y(o.band[1]), class: "chart-band" }));
+  const half = n > 1 ? (W - pad.l - pad.r) / (n - 1) / 2 : 4;
+  for (const [a, b] of o.spans || []) {
+    const x1 = Math.max(pad.l, X(a) - half), x2 = Math.min(W - pad.r, X(b) + half);
+    svg.append(s("rect", { x: x1, y: pad.t, width: x2 - x1, height: H - pad.t - pad.b, class: "chart-span" }), s("rect", { x: x1, y: H - pad.b, width: x2 - x1, height: 3, class: "chart-span-key" }));
+  }
   for (const t of ticks(lo, hi)) {
     svg.append(s("line", { x1: pad.l, x2: W - pad.r, y1: Y(t), y2: Y(t), class: t === 0 && o.zero ? "chart-zero" : "chart-grid" }));
     const tx = s("text", { x: pad.l - 5, y: Y(t) + 3, class: "chart-axis", "text-anchor": "end" }); tx.textContent = fy(t); svg.append(tx);
@@ -54,6 +60,7 @@ export function lineChart(root, o) {
     const tx = s("text", { x: X(i), y: H - 5, class: "chart-axis", "text-anchor": i === 0 ? "start" : i === n - 1 ? "end" : "middle" }); tx.textContent = fx(o.labels[i]); svg.append(tx);
   }
   for (const se of o.series) {
+    if (se.dots) { se.values.forEach((v, i) => { if (v != null) svg.append(s("circle", { cx: X(i), cy: Y(v), r: 1.7, class: "chart-night" })); }); continue; }
     const seg = (from, to, dashed) => {
       let p = "", pen = false;
       for (let i = from; i <= to; i++) { const v = se.values[i]; if (v == null) { pen = false; continue; } p += `${pen ? "L" : "M"}${X(i).toFixed(1)} ${Y(v).toFixed(1)}`; pen = true; }
@@ -86,7 +93,7 @@ export function lineChart(root, o) {
   hit.addEventListener("blur", () => { hair.setAttribute("visibility", "hidden"); tip.hidden = true; });
   hit.addEventListener("keydown", ev => { if (ev.key === "ArrowLeft") { cur = Math.max(0, cur - 1); show(cur); } if (ev.key === "ArrowRight") { cur = Math.min(n - 1, cur + 1); show(cur); } });
   // llegenda per a 2 o més sèries
-  if (o.series.length > 1) {
+  if (o.series.length > 1 && o.legend !== false) {
     const lg = d("div", "chart-legend");
     for (const se of o.series) { const it = d("span", "lg-item"); it.append(d("span", `lg-key ${se.cls}`), document.createTextNode(se.name)); lg.append(it); }
     wrap.append(lg);

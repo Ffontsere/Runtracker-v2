@@ -10,7 +10,8 @@ export const REFRESH_MS = 3 * 3600_000;    // no es torna a demanar a Garmin aba
 export const RETRY_MS = 15 * 60_000;       // després d'un error
 const SLEEP_CHUNK = 31;                    // màxim que accepta Garmin per als resums de son
 
-export const SOURCE = "garmin-personal-api";
+/** Es canvia quan s'afegeixen camps nous, perquè l'historial es torni a baixar una vegada. */
+export const SOURCE = "garmin-personal-api-2";
 
 const pos = v => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
 const nonNeg = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
@@ -36,7 +37,7 @@ export function extract({ hrv, sleep = [], summaries, vo2max, weight, today = []
       hrvStatus: typeof s?.status === "string" && !["NONE", "INVALID"].includes(s.status) ? s.status : undefined,
     });
   }
-  for (const s of sleep) put(days, s?.calendarDate, { sleepSec: pos(s?.sleepTimeSeconds), sleepScore: pos(s?.sleepScores?.overall?.value) });
+  for (const s of sleep) put(days, s?.calendarDate, { sleepSec: pos(s?.sleepTimeSeconds), sleepScore: pos(s?.sleepScores?.overall?.value), resp: pos(s?.averageRespirationValue), sleepStress: nonNeg(s?.avgSleepStress) });
   for (const s of summaries?.data || []) {
     put(days, s?.calendarDate, {
       rhr: pos(s?.heartRate?.restingValue), stressAvg: nonNeg(s?.stress?.avgLevel), steps: nonNeg(s?.movement?.steps?.value),

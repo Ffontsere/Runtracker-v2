@@ -116,7 +116,7 @@ export async function renderProfile(root, app) {
     bkStatus.textContent = !b ? "Encara no" : b.ok ? "Al dia" : "Amb errors";
     bkText.textContent = `${n} ${n === 1 ? "sessió" : "sessions"} de força i ${m} ${m === 1 ? "mesura" : "mesures"} al mòbil. ` + (b ? `Última còpia: ${fmtAgo(b.at, now())}.` : "");
     if (b && !b.ok) say(bkMsg, b.errors.join(" · "), "bad");
-    else if (b && b.pending && b.pending.length) say(bkMsg, "Les notes de les sortides (RPE, sensacions, cursa) encara no es copien: cal tornar a publicar el Worker.", "warn");
+    else if (b && b.pending && b.pending.length) say(bkMsg, "Hi ha dades que encara no es copien (notes de les sortides o dies malalt): cal tornar a publicar el Worker.", "warn");
   }
   bkBtn.onclick = async () => {
     busy(bkBtn, true, "Copiant…"); say(bkMsg, "");

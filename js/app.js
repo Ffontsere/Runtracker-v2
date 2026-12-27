@@ -14,6 +14,7 @@ import { syncAll } from "./data/sync.js";
 import { ensurePersistent } from "./data/storage.js";
 import { autoSync } from "./data/autosync.js";
 import { renderWeek } from "./ui/week.js";
+import { renderHealth } from "./ui/health.js";
 import { closeGuided } from "./ui/strength.js";
 import { repairZones } from "./data/recalc.js";
 
@@ -25,6 +26,7 @@ export const ROUTES = {
   cos: { title: "Cos", note: "Pes, cintura i proteïna." },
   clima: { title: "Clima", note: "Les millors hores per córrer avui i demà." },
   setmana: { title: "Resum de la setmana" },
+  salut: { title: "Salut" },
   perfil: { title: "Perfil" },
 };
 
@@ -99,6 +101,7 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     }
     if (name === "progres") return renderProgress(root, progState);
     if (name === "clima") return renderClimate(root, wxState);
+    if (name === "salut") return renderHealth(root, { db, now, fetchImpl });
     if (name === "setmana") return renderWeek(root, { db, now }, param);
     placeholder(root, name, await db.count("activities"));
   }
