@@ -145,3 +145,10 @@ test("Avui: baixa en segon pla i repinta quan arriba benestar nou", async () => 
   for (let i = 0; i < 50 && ![...root.querySelectorAll("h2")].some(x => x.textContent === "Recuperació"); i++) await tick();
   assert.ok([...root.querySelectorAll("h2")].some(x => x.textContent === "Recuperació"), "la targeta apareix després de la baixada");
 });
+
+test("Avui: un error de Garmin es mostra, amb dades o sense", async () => {
+  const f = async url => String(url).endsWith("/garmin/wellness") ? new Response(JSON.stringify({ days: {}, updatedAt: null, configured: true, error: "La clau de Garmin no val o ha caducat." }), { status: 200 }) : new Response("{}", { status: 500 });
+  const { root } = await screen(db => db.setKV("worker", { url: "https://w.example", appKey: "b".repeat(64) }), f);
+  for (let i = 0; i < 50 && !/ha caducat/.test(root.textContent); i++) await tick();
+  assert.match(root.textContent, /La clau de Garmin no val o ha caducat/);
+});

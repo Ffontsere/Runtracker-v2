@@ -81,14 +81,19 @@ export async function renderToday(root, app) {
     h("ul.list", ...al.map(x => h("li", h("p", { class: "alert " + x.tone }, x.text))))));
 
   // ── Recuperació (Garmin) ──
-  // Opcional: només surt si l'Action de Garmin ha deixat dades. Es pinta amb el que hi ha al mòbil i, en segon pla,
+  // Opcional: només surt si el Worker té dades de Garmin (o un error per explicar). Es pinta amb el que hi ha al mòbil i, en segon pla,
   // es baixa el més nou i es repinta. Mai bloqueja ni canvia l'Estat de dalt.
   const wellBox = h("div");
   root.append(wellBox);
   const hm = sec => `${Math.floor(sec / 3600)} h ${String(Math.round(sec % 3600 / 60)).padStart(2, "0")}`;
+  let wellError = null;
   const paintWellness = w => {
     const ws = wellnessSummary(w, now);
-    if (!ws) { wellBox.replaceChildren(); return; }
+    if (!ws) {
+      wellBox.replaceChildren(...(wellError ? [h("section.card", { "aria-labelledby": "h-well" },
+        h("h2", { id: "h-well" }, "Recuperació"), h("p.small.alert.warn", wellError))] : []));
+      return;
+    }
     const row = x => {
       const val = x.key === "sleep" ? hm(x.value) + (x.score != null ? ` · ${x.score}` : "") : `${fmtInt(x.value)}${x.unit ? " " + x.unit : ""}`;
       const note = x.base != null ? ` · habitual ${fmtInt(x.base)}` : "";
@@ -98,12 +103,17 @@ export async function renderToday(root, app) {
       h("div.card-head", h("h2", { id: "h-well" }, "Recuperació"),
         h("span.small.muted", ws.stale ? `Dades de fa ${ws.ageDays} dies` : "Garmin")),
       h("div.stats", ...ws.signals.map(row)),
-      ws.stale ? h("p.small.muted", "Les últimes dades de Garmin són velles: mira que l'Action «Garmin sync» funcioni a GitHub.")
+      ws.stale ? h("p.small.muted", "Les últimes dades de Garmin són velles: sincronitza el rellotge amb Garmin Connect.")
         : h("p.small", wellnessAdvice(ws)),
+      wellError ? h("p.small.alert.warn", wellError) : null,
       h("p.small.muted", "És una lectura a part: no canvia l'Estat d'entrenament.")));
   };
   paintWellness(await loadWellness(db));
-  pullWellness(db, { fetchImpl, now }).then(async r => { if (r.ok && r.changed) paintWellness(await loadWellness(db)); }).catch(() => {});
+  pullWellness(db, { fetchImpl, now }).then(async r => {
+    // Sense clau o amb un Worker antic no hi ha res a dir; la resta d'errors es mostren a la targeta.
+    wellError = r.ok ? r.warning || null : r.reason === "garmin" || r.reason === "auth" ? r.message : null;
+    if (r.changed || wellError) paintWellness(await loadWellness(db));
+  }).catch(e => console.warn("Recuperació (Garmin):", e));
 
   // ── Sessió fàcil ──
   if (s.easy) {
