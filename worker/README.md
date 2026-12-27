@@ -48,7 +48,7 @@ El Worker demana les dades a Garmin amb la **clau personal oficial** (Garmin Con
 
 1. A l'ordinador, entra a https://connect.garmin.com → Configuració → **Personal API Key** → *Create Key*, accepta les condicions i tria la caducitat (màxim 1 any). La clau només es mostra una vegada.
 2. Des de la carpeta del projecte, actualitzat: `node worker/setup.mjs`. Quan la demani, enganxa la clau (no es veu).
-3. Obre RunTracker. La primera vegada baixa els últims 120 dies; després, els últims 7 dies cada 3 hores com a molt.
+3. Obre RunTracker. La primera vegada baixa els últims 60 dies; la resta de l'any arriba per trams, amb la pestanya Salut oberta (menys d'un minut). Després, els últims 7 dies cada 3 hores com a molt.
 
 Quan la clau caduqui, la targeta ho dirà: crea'n una altra i executa `node worker/setup.mjs --clau-garmin`.
 

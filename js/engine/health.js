@@ -6,6 +6,7 @@
 // Els llindars són una heurística i viuen aquí, a dalt, per poder-los calibrar amb el teu historial.
 
 import { dateStr, daysAgo } from "./dates.js";
+import { actLoad } from "./load.js";
 
 export const HEALTH = {
   baselineDays: 90,
@@ -46,7 +47,8 @@ export const isIll = (day, eps, pad = 0) => live(eps).some(e => day >= addDays(e
 export function baseline(days, sig, day, eps = []) {
   const from = addDays(day, -(HEALTH.recentDays + HEALTH.baselineDays - 1)), to = addDays(day, -HEALTH.recentDays);
   const f = sig.log ? Math.log : x => x, inv = sig.log ? Math.exp : x => x;
-  const xs = Object.keys(days).filter(d => d >= from && d <= to && isNum(days[d][sig.field]) && days[d][sig.field] > 0 && !isIll(d, eps, HEALTH.illPad))
+  const ill = live(eps).map(e => [addDays(e.date, -HEALTH.illPad), e.end ? addDays(e.end, HEALTH.illPad) : "9999"]);
+  const xs = Object.keys(days).filter(d => d >= from && d <= to && isNum(days[d][sig.field]) && days[d][sig.field] > 0 && !ill.some(([a, b]) => d >= a && d <= b))
     .map(d => f(days[d][sig.field]));
   if (xs.length < HEALTH.minNights) return null;
   const c = median(xs), sp = Math.max(1.4826 * median(xs.map(v => Math.abs(v - c))), sig.floor);
@@ -153,4 +155,42 @@ export function healthSeries(wellness, eps, now, n = 90) {
     const b = baseline(days, sig, today, eps);
     return { ...sig, nightly: labels.map(at), avg7, base: b && { n: b.n, center: b.center, lo: b.lo, hi: b.hi } };
   }) };
+}
+
+/**
+ * Els avisos, a prova amb el teu historial: haurien saltat al voltant de cada malaltia? I sense estar malalt?
+ * @returns {{ episodes: Array<{ep, hit:boolean|null, day:number|null}>, nights:number, alarms:number }}  day: dies respecte al primer dia (−1 = la vigília)
+ */
+export function calibration(wellness, eps, now) {
+  const days = (wellness && wellness.days) || {}, today = dateStr(new Date(now));
+  const check = d => { const s = nightSignals(days, d, eps).filter(x => x.base); return s.length < 2 ? null : s.filter(x => x.out).length >= 2; };
+  const episodes = live(eps).sort((a, b) => b.date.localeCompare(a.date)).map(ep => {
+    let seen = false;
+    for (let k = -2; k <= 2; k++) {
+      const d = addDays(ep.date, k);
+      if (d > today || (ep.end && k > 0 && d > ep.end)) break;
+      const c = check(d); if (c == null) continue;
+      seen = true; if (c) return { ep, hit: true, day: k };
+    }
+    return { ep, hit: seen ? false : null, day: null };
+  });
+  let nights = 0, alarms = 0;
+  for (const d of Object.keys(days)) { if (d > today || isIll(d, eps, HEALTH.illPad)) continue; const c = check(d); if (c != null) { nights++; if (c) alarms++; } }
+  return { episodes, nights, alarms };
+}
+
+/**
+ * Salut d'una setmana (o dels 7 dies fins avui si encara és oberta): tendència, i si la càrrega i la recuperació van juntes.
+ * @returns {null | { day, drift:string[], hasBase, illDays:number, load, prevLoad, ratio, link:"up-bad"|"up-ok"|"down-bad"|"same-bad"|"ok" }}
+ */
+export function weekHealth(wellness, eps, acts, week, now) {
+  const days = (wellness && wellness.days) || {}, today = dateStr(new Date(now)), end = [addDays(week, 6), today].sort()[0];
+  const day = Object.keys(days).filter(d => d >= week && d <= end && SIGNALS.some(s => isNum(days[d][s.field]))).sort().at(-1);
+  if (!day) return null;
+  const sig = nightSignals(days, day, eps), hasBase = sig.some(s => s.base), drift = sig.filter(s => s.drift).map(s => s.name);
+  const sum = (a, b) => acts.filter(x => x.date >= a && x.date <= b).reduce((s, x) => s + actLoad(x), 0);
+  const load = Math.round(sum(addDays(end, -6), end)), prevLoad = Math.round(sum(addDays(end, -34), addDays(end, -7)) / 4), ratio = prevLoad > 0 ? load / prevLoad : null;
+  const bad = drift.length >= 2, up = ratio != null && ratio > 1.15, down = ratio != null && ratio < 0.85;
+  let illDays = 0; for (let d = week; d <= end; d = addDays(d, 1)) if (isIll(d, eps)) illDays++;
+  return { day, drift, hasBase, illDays, load, prevLoad, ratio, link: bad ? (up ? "up-bad" : down ? "down-bad" : "same-bad") : up ? "up-ok" : "ok" };
 }

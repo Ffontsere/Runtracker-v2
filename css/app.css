@@ -387,6 +387,8 @@ a{color:var(--link)}
 .nav{background:var(--night);border-top:0}
 .nav a{color:#A9BCC4}
 .nav a[aria-current="page"]{color:var(--gold)}
+.nav ul{padding:0}
+@media (max-width:360px){.nav a{letter-spacing:-.02em}}
 
 /* Peces pròpies: mapes, volta de la setmana, perfil amb franja de pulsacions */
 .map-wall{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:14px}
@@ -491,3 +493,10 @@ h3{font-family:var(--display);font-weight:900;font-size:17px;margin:0}
 .health-key i{display:block;width:16px;height:12px}
 .health-key .k-line{height:3px;background:var(--s1)} .health-key .k-dot{width:6px;height:6px;border-radius:50%;background:var(--muted)}
 .health-key .k-band{background:var(--accent-soft)} .health-key .k-ill{background:var(--orange);opacity:.4}
+.eff-zero{stroke:var(--ink);stroke-width:1.5}
+.eff-label{font-size:12px;font-weight:800;fill:var(--ink)}
+.eff-value{font-size:12px;font-weight:800;fill:var(--muted);font-variant-numeric:tabular-nums}
+.eff-ci{stroke:#A9B7BD;stroke-width:3} .eff-dot{fill:#7C8C94}
+.eff-ci.bad{stroke:var(--orange)} .eff-dot.bad{fill:var(--orange)} .eff-value.bad{fill:var(--warn)}
+.eff-ci.good{stroke:var(--teal)} .eff-dot.good{fill:var(--teal)} .eff-value.good{fill:var(--teal)}
+.health-key .k-ill.full{opacity:1} .health-key .k-good{background:var(--teal)} .health-key .k-unsure{background:#A9B7BD}

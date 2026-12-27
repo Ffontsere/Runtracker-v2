@@ -101,7 +101,7 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     }
     if (name === "progres") return renderProgress(root, progState);
     if (name === "clima") return renderClimate(root, wxState);
-    if (name === "salut") return renderHealth(root, { db, now, fetchImpl });
+    if (name === "salut") return renderHealth(root, { db, now, fetchImpl, sleep });
     if (name === "setmana") return renderWeek(root, { db, now }, param);
     placeholder(root, name, await db.count("activities"));
   }

@@ -4,14 +4,15 @@
 const BASE = "https://personal.connectapi.garmin.com";
 const TOKEN_PATH = "/personalapitoken-service/personal-api/personal-api-key/token";
 
-export const BACKFILL_DAYS = 120;          // primera vegada (poc, pel temps de càlcul del pla gratuït; la base en fa servir 28)
+export const HISTORY_DAYS = 365;           // el màxim que dona Garmin per petició d'HRV i resums
+export const HISTORY_CHUNK = 60;           // es baixa per trams, un per petició de l'app: el pla gratuït té poc temps de càlcul
 export const REFRESH_DAYS = 7;             // després, només els últims dies
 export const REFRESH_MS = 3 * 3600_000;    // no es torna a demanar a Garmin abans d'això
 export const RETRY_MS = 15 * 60_000;       // després d'un error
 const SLEEP_CHUNK = 31;                    // màxim que accepta Garmin per als resums de son
 
 /** Es canvia quan s'afegeixen camps nous, perquè l'historial es torni a baixar una vegada. */
-export const SOURCE = "garmin-personal-api-2";
+export const SOURCE = "garmin-personal-api-3";
 
 const pos = v => (typeof v === "number" && Number.isFinite(v) && v > 0 ? v : undefined);
 const nonNeg = v => (typeof v === "number" && Number.isFinite(v) && v >= 0 ? v : undefined);
@@ -28,6 +29,16 @@ function put(days, day, fields) {
   if (Object.keys(clean).length) days[day] = { ...days[day], ...clean };
 }
 
+/** Hora local de Garmin (text ISO o ms) → minuts des de mitjanit. A partir de les 15 h compta com a negatiu (nit anterior). */
+export function localMinutes(v, evening) {
+  let m = null;
+  if (typeof v === "string" && /T\d{2}:\d{2}/.test(v)) m = +v.slice(11, 13) * 60 + +v.slice(14, 16);
+  else if (typeof v === "number" && v > 1e11) { const d = new Date(v); m = d.getUTCHours() * 60 + d.getUTCMinutes(); }
+  return m == null || !Number.isFinite(m) ? undefined : evening && m >= 900 ? m - 1440 : m;
+}
+/** Necessitat de son en minuts. Si vingués en segons, es converteix; fora de 4–14 h es descarta. */
+const need = v => { const m = v > 1440 ? v / 60 : v; return typeof v === "number" && m >= 240 && m <= 840 ? Math.round(m) : undefined; };
+
 /** Converteix les respostes de Garmin als camps de benestar. Tolerant: el que falta, no surt. */
 export function extract({ hrv, sleep = [], summaries, vo2max, weight, today = [] }) {
   const days = {};
@@ -37,7 +48,9 @@ export function extract({ hrv, sleep = [], summaries, vo2max, weight, today = []
       hrvStatus: typeof s?.status === "string" && !["NONE", "INVALID"].includes(s.status) ? s.status : undefined,
     });
   }
-  for (const s of sleep) put(days, s?.calendarDate, { sleepSec: pos(s?.sleepTimeSeconds), sleepScore: pos(s?.sleepScores?.overall?.value), resp: pos(s?.averageRespirationValue), sleepStress: nonNeg(s?.avgSleepStress) });
+  for (const s of sleep) put(days, s?.calendarDate, { sleepSec: pos(s?.sleepTimeSeconds), sleepScore: pos(s?.sleepScores?.overall?.value), resp: pos(s?.averageRespirationValue), sleepStress: nonNeg(s?.avgSleepStress),
+    bedMin: localMinutes(s?.sleepStartTimestampLocal, true), wakeMin: localMinutes(s?.sleepEndTimestampLocal, false),
+    sleepNeed: need(s?.sleepNeed?.baseline), needNext: need(s?.nextSleepNeed?.actual) });
   for (const s of summaries?.data || []) {
     put(days, s?.calendarDate, {
       rhr: pos(s?.heartRate?.restingValue), stressAvg: nonNeg(s?.stress?.avgLevel), steps: nonNeg(s?.movement?.steps?.value),
@@ -62,12 +75,11 @@ async function obtainToken(apiKey, fetchImpl) {
 }
 
 /**
- * Baixa els dies demanats. Cada bloc pot fallar sol.
+ * Baixa de `start` a `end` (dies). Cada bloc pot fallar sol. Amb `latest`, també el resum d'avui i d'ahir.
  * @returns {Promise<{ days: object, failed: string[], core: boolean }>}  core = HRV, son i resum diari han anat bé
  */
-export async function fetchGarmin(apiKey, { now, span, fetchImpl = (...a) => fetch(...a) }) {
+export async function fetchGarmin(apiKey, { start, end, latest = false, fetchImpl = (...a) => fetch(...a) }) {
   const token = await obtainToken(apiKey, fetchImpl);
-  const end = localDay(now), start = addDays(end, -(span - 1));
   const failed = [];
   const get = async (label, path) => {
     try {
@@ -92,7 +104,7 @@ export async function fetchGarmin(apiKey, { now, span, fetchImpl = (...a) => fet
     get("resum diari", `/usersummary-service/v2/dailysummaries?startDate=${start}&endDate=${end}`),
     get("VO2max", `/metrics-service/metrics/maxmet/daily/${start}/${end}`),
     get("pes", `/weight-service/weight/range/${start}/${end}?includeAll=true`),
-    Promise.all([end, addDays(end, -1)].map(d => get("Body Battery", `/usersummary-service/usersummary/daily?calendarDate=${d}`))),
+    Promise.all((latest ? [end, addDays(end, -1)] : []).map(d => get("Body Battery", `/usersummary-service/usersummary/daily?calendarDate=${d}`))),
   ]);
   const days = extract({ hrv, sleep: sleep.flatMap(x => x || []), summaries, vo2max, weight, today: today.filter(Boolean) });
   const core = !["HRV", "son", "resum diari"].some(l => failed.some(f => f.startsWith(l + " ")));

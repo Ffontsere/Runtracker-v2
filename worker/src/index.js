@@ -15,7 +15,7 @@
 //   APP_URL               on torna després de connectar, p. ex. https://ffontsere.github.io/runtracker-v2/
 //   FF_DATA               KV dels projectes personals. Claus amb el prefix "runtracker:".
 
-import { fetchGarmin, BACKFILL_DAYS, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE } from "./garmin.js";
+import { fetchGarmin, localDay, addDays, HISTORY_DAYS, HISTORY_CHUNK, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE } from "./garmin.js";
 
 const P = "runtracker:";
 const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, ticket: t => P + "strava:ticket:" + t, sync: c => P + "sync:" + c,
@@ -168,7 +168,7 @@ async function syncPut(req, env, col, now) {
 /** Camps de benestar que es desen (tot el que no hi sigui es descarta). Nombres, excepte els marcats com a text. */
 export const WELLNESS_FIELDS = {
   rhr: "n", hrvLast: "n", hrvWeekly: "n", hrvStatus: "s", sleepSec: "n", sleepScore: "n",
-  bbHigh: "n", bbLow: "n", bbWake: "n", stressAvg: "n", resp: "n", sleepStress: "n", weight: "n", vo2max: "n", steps: "n",
+  bbHigh: "n", bbLow: "n", bbWake: "n", stressAvg: "n", resp: "n", sleepStress: "n", bedMin: "n", wakeMin: "n", sleepNeed: "n", needNext: "n", weight: "n", vo2max: "n", steps: "n",
 };
 export const WELLNESS_MAX_DAYS = 400;
 
@@ -193,21 +193,40 @@ function merge(days, fresh) {
   return Object.fromEntries(Object.keys(all).sort().slice(-WELLNESS_MAX_DAYS).map(d => [d, all[d]]));
 }
 
-/** Refresca des de Garmin si toca. Un error no perd el que ja hi havia: es desa i es torna a l'app. */
+const historyStart = now => addDays(localDay(now), -(HISTORY_DAYS - 1));
+/** Falta historial per baixar? (`backTo` és el dia més antic que ja s'ha demanat) */
+const pendingHistory = (cur, now) => cur.source === SOURCE && typeof cur.backTo === "string" && cur.backTo > historyStart(now);
+
+/**
+ * Refresca des de Garmin si toca: els últims dies cada 3 h i, si falta historial, un tram més antic per petició.
+ * Un error no perd el que ja hi havia: es desa i es torna a l'app.
+ */
 async function refreshWellness(env, cur, now) {
-  const backfill = cur.source !== SOURCE;
-  const wait = cur.error ? RETRY_MS : backfill ? 0 : REFRESH_MS;   // camps nous: no cal esperar les 3 h
-  if (cur.triedAt && now - cur.triedAt < wait) return cur;
-  const next = { ...cur, triedAt: now, error: null };
+  const first = cur.source !== SOURCE;   // primera vegada, o hi ha camps nous
+  const age = cur.triedAt ? now - cur.triedAt : Infinity;
+  if (cur.error && age < RETRY_MS) return cur;
+  const recent = first || age >= REFRESH_MS || Boolean(cur.error);
+  if (!recent && !pendingHistory(cur, now)) return cur;
+  const today = localDay(now), oldest = historyStart(now);
+  const range = recent ? { start: addDays(today, -((first ? HISTORY_CHUNK : REFRESH_DAYS) - 1)), end: today, latest: true }
+    : { start: [addDays(cur.backTo, -HISTORY_CHUNK), oldest].sort().at(-1), end: addDays(cur.backTo, -1) };
+  const next = { ...cur, error: null, ...(recent ? { triedAt: now } : {}) };
   try {
-    const r = await fetchGarmin(env.GARMIN_API_KEY, { now, span: backfill ? BACKFILL_DAYS : REFRESH_DAYS });
+    const r = await fetchGarmin(env.GARMIN_API_KEY, range);
     if (Object.keys(r.days).length) { next.days = merge(cur.days, r.days); next.updatedAt = now; }
     if (r.failed.length) next.error = "Garmin no ha respost tot: " + r.failed.join(", ") + ".";
-    if (r.core) next.source = SOURCE;   // l'historial complet ja no es torna a demanar
+    if (r.core && first) { next.source = SOURCE; next.backTo = range.start; next.backFails = 0; }
+    if (!recent) {
+      // Un tram antic que falla tres vegades es dona per perdut: no ha d'aturar la resta per sempre.
+      const fails = r.core ? 0 : (cur.backFails || 0) + 1;
+      next.backFails = fails;
+      if (r.core || fails >= 3) next.backTo = range.start;
+      if (!r.core) next.triedAt = now;
+    }
     // Tokens de la via antiga (no oficial): ja no calen.
-    if (backfill) await env.FF_DATA.delete(P + "garmin:tokens");
+    if (first) await env.FF_DATA.delete(P + "garmin:tokens");
   } catch (e) {
-    next.error = e.message;
+    next.error = e.message; next.triedAt = now;
   }
   await env.FF_DATA.put(K.gWellness, JSON.stringify(next));
   return next;
@@ -218,7 +237,8 @@ async function wellnessGet(env, now) {
   let cur = raw ? JSON.parse(raw) : { days: {}, updatedAt: null };
   const configured = Boolean(env.GARMIN_API_KEY);
   if (configured) cur = await refreshWellness(env, cur, now);
-  return json(env, 200, { days: cur.days, updatedAt: cur.updatedAt, configured, error: configured ? cur.error || null : null });
+  return json(env, 200, { days: cur.days, updatedAt: cur.updatedAt, configured, error: configured ? cur.error || null : null,
+    pending: configured && !cur.error && pendingHistory(cur, now), oldest: cur.backTo || null });
 }
 
 export default {
