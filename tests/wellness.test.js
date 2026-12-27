@@ -5,65 +5,109 @@ import { readFileSync } from "node:fs";
 import { JSDOM } from "jsdom";
 import { IDBFactory, IDBKeyRange } from "fake-indexeddb";
 import { makeDataset } from "./fixtures/make-dataset.mjs";
-import { wellnessSummary, wellnessAdvice, baseline, WELLNESS } from "../js/engine/wellness.js";
+import { SIGNALS, HEALTH, baseline, healthSummary, healthAdvice, healthSeries, returnPlan, returnSteps, activeEpisode, episodeWarning, isIll } from "../js/engine/health.js";
+import { loadHealth, saveEpisode, closeEpisode, removeEpisode } from "../js/data/health.js";
 import { dateStr } from "../js/engine/dates.js";
 import { pullWellness, loadWellness } from "../js/data/garmin.js";
 
 const NOW = new Date("2026-10-31T08:00:00").getTime();
 const day = n => dateStr(new Date(NOW - n * 864e5));
 
-/** 30 dies de base estable: HRV 60 ± 4, FC en repòs 46 ± 1, 7,5 h de son. Avui (n=0) amb els valors que es passin. */
-function make(today = {}, { stale = 0 } = {}) {
+/** `n` nits estables (VFC 32±3, FC 48±1, respiració 15±0,4, estrès 18±2). `today` toca avui; `week`, els 7 últims dies. */
+function make(today = {}, { stale = 0, n = 110, week = null } = {}) {
   const days = {};
-  for (let n = 1; n <= 30; n++) days[day(n + stale)] = { hrvLast: 60 + (n % 3 === 0 ? 4 : n % 3 === 1 ? -4 : 0), rhr: 46 + (n % 2), sleepSec: 27000, sleepScore: 80 };
-  days[day(stale)] = { hrvLast: 60, rhr: 46, sleepSec: 27000, sleepScore: 80, bbWake: 85, readiness: 70, readinessLevel: "MODERATE", ...today };
+  for (let i = 0; i < n; i++) {
+    const k = i % 3 - 1;
+    days[day(i + stale)] = { hrvLast: 32 + 3 * k, rhr: 48 - k, resp: 15 + 0.4 * k, sleepStress: 18 - 2 * k, sleepSec: 27000, sleepScore: 80, ...(week && i < 7 ? week : {}) };
+  }
+  days[day(stale)] = { ...days[day(stale)], hrvLast: 32, rhr: 48, resp: 15, sleepStress: 18, bbWake: 85, ...(week || {}), ...today };
   return { days };
 }
+const BAD = { hrvLast: 22, rhr: 56, resp: 17.5, sleepStress: 30 };
+const ep = (from, to, symptoms = [], extra = {}) => ({ id: "e" + from, date: day(from), end: to == null ? null : day(to), symptoms, updatedAt: 1, ...extra });
+const hrv = SIGNALS[0];
 
-test("base pròpia: mitjana dels 28 dies anteriors, sense comptar el dia", () => {
+test("habitual: mediana de 90 dies, sense l'última setmana ni els dies malalt", () => {
   const w = make();
-  const b = baseline(w.days, "hrvLast", day(0), NOW);
-  assert.ok(b.n >= 7 && Math.abs(b.mean - 60) < 1);
-  assert.ok(b.sd > 2 && b.sd < 5, "amb 14 o més dies hi ha desviació");
-  assert.equal(baseline({ days: { [day(1)]: { hrvLast: 60 } } }.days, "hrvLast", day(0), NOW), null, "sense prou dies no hi ha base");
+  const b = baseline(w.days, hrv, day(0));
+  assert.equal(b.n, 90); assert.ok(Math.abs(b.center - 32) < 0.01); assert.ok(b.lo < 32 && b.hi > 32);
+  const week = make({}, { week: BAD });
+  assert.equal(baseline(week.days, hrv, day(0)).center, b.center, "l'última setmana no la mou");
+  for (let i = 20; i < 34; i++) w.days[day(i)].hrvLast = 20;
+  assert.ok(Math.abs(baseline(w.days, hrv, day(0)).center - 32) < 2, "dues setmanes dolentes gairebé no la mouen");
+  assert.equal(baseline(w.days, hrv, day(0), [ep(33, 20)]).n, 90 - 18, "els dies malalt i 2 de marge no compten");
+  assert.equal(baseline(make({}, { n: 15 }).days, hrv, day(0)), null, "sense prou nits no hi ha habitual");
 });
 
-test("dia normal: tot verd i frase tranquil·la", () => {
-  const s = wellnessSummary(make(), NOW);
-  assert.equal(s.tone, "ok"); assert.equal(s.stale, false);
-  assert.deepEqual(s.signals.map(x => x.key), ["hrv", "rhr", "sleep", "bb", "readiness"]);
-  assert.match(wellnessAdvice(s), /dins del teu normal/);
+test("dia normal: cap senyal fora, i no promet que estiguis sa", () => {
+  const s = healthSummary(make(), [], NOW);
+  assert.equal(s.nOut, 0); assert.equal(s.pattern, "none"); assert.equal(s.tone, "ok"); assert.equal(s.signals.length, 4);
+  assert.match(healthAdvice(s), /no descarta que estiguis malalt/);
 });
 
-test("HRV molt per sota de la teva base amb poc son: senyal vermella i frase", () => {
-  const s = wellnessSummary(make({ hrvLast: 40, sleepSec: 5 * 3600, sleepScore: 52 }), NOW);
-  assert.equal(s.signals.find(x => x.key === "hrv").tone, "bad");
-  assert.equal(s.signals.find(x => x.key === "sleep").tone, "bad");
-  assert.equal(s.tone, "bad");
-  assert.match(wellnessAdvice(s), /l'HRV i el son no acompanyen/i);
+test("un sol senyal fora no alarma; dos sí; i només cap al costat dolent", () => {
+  assert.equal(healthSummary(make({ rhr: 56 }), [], NOW).pattern, "none");
+  const two = healthSummary(make({ rhr: 56, hrvLast: 22 }), [], NOW);
+  assert.equal(two.pattern, "acute"); assert.equal(two.tone, "warn"); assert.match(healthAdvice(two), /la VFC i la FC en repòs/);
+  assert.equal(healthSummary(make(BAD), [], NOW).tone, "bad");
+  assert.equal(healthSummary(make({ hrvLast: 50, rhr: 40, resp: 12, sleepStress: 5 }), [], NOW).nOut, 0);
 });
 
-test("una sola senyal una mica fora: avís suau", () => {
-  const s = wellnessSummary(make({ rhr: 51 }), NOW);
-  assert.equal(s.signals.find(x => x.key === "rhr").tone, "warn");
-  assert.equal(s.tone, "warn");
-  assert.match(wellnessAdvice(s), /la FC en repòs s'allunya/i);
+test("agut o tendència: una nit contra una setmana", () => {
+  assert.equal(healthSummary(make({}, { week: { hrvLast: 27.5, rhr: 50, resp: 15.65, sleepStress: 18 } }), [], NOW).pattern, "drift");
+  assert.equal(healthSummary(make({}, { week: BAD }), [], NOW).pattern, "both");
+  const watch = healthSummary(make({ hrvStatus: "LOW" }), [], NOW);
+  assert.equal(watch.signals[0].drift, true, "l'estat baix del rellotge compta com a tendència");
+  assert.equal(healthSummary(make({ hrvStatus: "UNBALANCED" }), [], NOW).nDrift, 0, "desequilibrada també pot ser alta");
 });
 
-test("sense base (poques dades) no s'inventa cap avís per HRV ni FC", () => {
-  const s = wellnessSummary({ days: { [day(0)]: { hrvLast: 20, rhr: 90 } } }, NOW);
-  assert.equal(s.tone, "ok");
-  assert.equal(s.signals[0].base, null);
+test("poques nits, dades velles i futur", () => {
+  const few = healthSummary(make(BAD, { n: 10 }), [], NOW);
+  assert.equal(few.pattern, "nobase"); assert.match(healthAdvice(few), /prou nits/);
+  const st = healthSummary(make({}, { stale: 5 }), [], NOW);
+  assert.equal(st.stale, true); assert.equal(st.ageDays, 5);
+  const fut = make(); fut.days[dateStr(new Date(NOW + 864e5))] = { rhr: 99 }; fut.days[day(0)] = { steps: 10 };
+  assert.equal(healthSummary(fut, [], NOW).date, day(1), "un dia sense nit no compta");
+  assert.equal(healthSummary({ days: {} }, [], NOW), null); assert.equal(healthSummary(null, [], NOW), null);
 });
 
-test("dades velles es marquen i el futur no compta", () => {
-  const s = wellnessSummary(make({}, { stale: 5 }), NOW);
-  assert.equal(s.stale, true); assert.equal(s.ageDays, 5);
-  const fut = make(); fut.days[dateStr(new Date(NOW + 864e5))] = { rhr: 99 };
-  assert.equal(wellnessSummary(fut, NOW).date, day(0));
-  assert.equal(wellnessSummary({ days: {} }, NOW), null);
-  assert.equal(wellnessSummary(null, NOW), null);
-  assert.ok(WELLNESS.minForBaseline >= 5);
+test("tornada: més llarga amb febre, s'atura amb senyals fora i s'acaba", () => {
+  assert.deepEqual(returnSteps(ep(3, 1, ["Mocs"]), NOW), [0.5, 0.75]);
+  assert.equal(returnSteps(ep(3, 1, ["Febre"]), NOW)[0], 0);
+  assert.equal(returnSteps(ep(12, 1, ["Mocs"]), NOW).length, 9);
+  const e = [ep(6, 3, ["Febre"])];
+  const p = returnPlan(e, make(), NOW);
+  assert.equal(p.step, 3); assert.equal(p.frac, 0.5); assert.equal(p.hold, false);
+  const held = returnPlan(e, make(BAD), NOW);
+  assert.equal(held.hold, true); assert.equal(held.step, 3);
+  assert.equal(returnPlan(e, null, NOW).step, 3, "sense Garmin avança per dies");
+  assert.equal(returnPlan([ep(20, 12, ["Mocs"])], make(), NOW), null);
+  assert.equal(returnPlan([ep(6, 3, ["Febre"], { skipReturn: true })], make(), NOW), null);
+  assert.equal(returnPlan([...e, ep(1, null)], make(), NOW), null, "si torna a estar malalt, no hi ha tornada");
+});
+
+test("avisos de consulta i sèries del gràfic", () => {
+  assert.match(episodeWarning(ep(0, null, ["Pit o ofec"]), NOW), /112/);
+  assert.match(episodeWarning(ep(2, null, ["Febre"]), NOW), /consulta/);
+  assert.equal(episodeWarning(ep(1, null, ["Mocs"]), NOW), null);
+  const s = healthSeries(make(), [ep(10, 8), ep(1, null)], NOW);
+  assert.equal(s.labels.length, 90); assert.equal(s.labels.at(-1), day(0));
+  assert.deepEqual(s.ill, [[79, 81], [88, 89]]);
+  assert.equal(isIll(day(9), [ep(10, 8, [], { deleted: true })]), false);
+  assert.ok(HEALTH.baselineDays === 90);
+});
+
+test("episodis: desar, validar, tancar i esborrar", async () => {
+  const db = fakeDb();
+  const e = await saveEpisode(db, { date: day(2), symptoms: ["Febre", "Inventat"] }, NOW);
+  assert.deepEqual(e.symptoms, ["Febre"]); assert.equal(activeEpisode(await loadHealth(db), NOW).id, e.id);
+  await assert.rejects(saveEpisode(db, { date: day(1) }, NOW + 1), /altre episodi/);
+  await assert.rejects(saveEpisode(db, { date: "2027-01-01" }, NOW + 1), /futur/);
+  assert.equal((await closeEpisode(db, e, NOW)).end, day(1));
+  const same = await saveEpisode(db, { date: day(0) }, NOW + 2);
+  assert.equal((await closeEpisode(db, same, NOW + 3)).end, day(0), "començat i tancat avui");
+  await removeEpisode(db, same, NOW + 4);
+  assert.equal((await loadHealth(db)).filter(x => !x.deleted).length, 1);
 });
 
 // ── Baixada del Worker ──
@@ -84,7 +128,7 @@ test("pullWellness: desa el que arriba i només marca canvi quan n'hi ha", async
   const body = { days: make().days, updatedAt: 111 };
   const r1 = await pullWellness(db, { fetchImpl: reply(200, body), now: NOW });
   assert.equal(r1.ok, true); assert.equal(r1.changed, true);
-  assert.equal(Object.keys((await loadWellness(db)).days).length, 31);
+  assert.equal(Object.keys((await loadWellness(db)).days).length, 110);
   const r2 = await pullWellness(db, { fetchImpl: reply(200, body), now: NOW });
   assert.equal(r2.changed, false);
 });
@@ -121,29 +165,53 @@ async function screen(extra, fetchImpl) {
 }
 const tick = () => new Promise(r => setTimeout(r, 30));
 
-test("Avui: sense dades de Garmin no hi ha targeta de Recuperació", async () => {
+const h2 = (root, t) => [...root.querySelectorAll("h2")].find(x => x.textContent === t);
+const btn = (root, t) => [...root.querySelectorAll("button")].find(x => x.textContent === t);
+const until = async f => { for (let i = 0; i < 60 && !f(); i++) await tick(); return f(); };
+
+test("Avui: sense dades de Garmin no hi ha targeta de Salut, però sí el botó", async () => {
   const { root } = await screen();
-  assert.ok(![...root.querySelectorAll("h2")].some(x => x.textContent === "Recuperació"));
+  assert.ok(!h2(root, "Salut")); assert.ok(btn(root, "No em trobo bé"));
 });
 
-test("Avui: amb dades desades surt la targeta i no toca l'Estat", async () => {
-  const { root } = await screen(db => db.setKV("wellness", { days: make({ hrvLast: 40, sleepSec: 5 * 3600, sleepScore: 50 }).days, updatedAt: 1 }));
-  const card = [...root.querySelectorAll("section.card")].find(c => /Recuperació/.test(c.querySelector("h2")?.textContent || ""));
-  assert.ok(card, "hi ha la targeta");
-  assert.match(card.textContent, /40 ms.*HRV/s);
-  assert.match(card.textContent, /5 h 00 · 50/);
-  assert.match(card.textContent, /no acompanyen/);
-  assert.match(card.textContent, /no canvia l'Estat/);
-  assert.match(card.textContent, /Disposició \(Garmin\) \(moderada\)/, "el nivell de Garmin es mostra en català");
-  assert.equal(card.dataset.tone, "bad");
+test("Avui: senyals dolents surten a la targeta i no canvien l'Estat, només hi afegeixen una línia", async () => {
+  const plain = (await screen()).root.querySelector(".verdict-label").textContent;
+  const { root } = await screen(db => db.setKV("wellness", { days: make(BAD).days, updatedAt: 1 }));
+  const card = h2(root, "Salut").closest("section");
+  assert.match(card.textContent, /4 de 4 senyals fora/); assert.match(card.textContent, /VFC baixa/); assert.equal(card.dataset.tone, "bad");
+  assert.equal(root.querySelector(".verdict-label").textContent, plain);
+  assert.equal(root.querySelector(".verdict-note").hidden, false);
+});
+
+test("Avui: «No em trobo bé» mana sobre l'Estat, amaga el pla i es pot tancar", async () => {
+  const { root, db } = await screen(d => d.setKV("wellness", { days: make().days, updatedAt: 1 }));
+  assert.equal(root.querySelector(".verdict-note").hidden, true);
+  btn(root, "No em trobo bé").click(); btn(root, "Febre").click(); btn(root, "Desa").click();
+  assert.ok(await until(() => root.querySelector(".verdict-label")?.textContent === "Descansa" && h2(root, "Proteïna d'avui")));
+  assert.ok(!h2(root, "Sessió fàcil d'avui")); assert.ok(!h2(root, "La resta de la setmana"));
+  assert.match(root.textContent, /24 hores sense febre/);
+  assert.equal((await loadHealth(db))[0].symptoms[0], "Febre");
+  btn(root, "Ja em trobo bé").click();
+  assert.ok(await until(() => root.querySelector(".verdict-label")?.textContent === "Amb calma"));
+  assert.ok(await until(() => h2(root, "Tornada"))); 
+});
+
+test("Salut: quatre gràfics, dies malalt i esborrar amb confirmació", async () => {
+  const { renderHealth } = await import("../js/ui/health.js");
+  const { root, db } = await screen(async d => { await d.setKV("wellness", { days: make().days, updatedAt: 1 }); await d.setKV("health", [ep(10, 8, ["Tos"])]); });
+  await renderHealth(root, { db, now: () => NOW, fetchImpl: async () => new Response("{}", { status: 500 }) });
+  assert.equal(root.querySelectorAll(".health-chart svg").length, 4);
+  assert.equal(root.querySelectorAll(".chart-span").length, 4); assert.ok(root.querySelectorAll(".chart-night").length >= 300);
+  btn(root, "Esborra").click(); btn(root, "Segur?").click();
+  assert.ok(await until(() => /Cap anotat/.test(root.textContent)));
 });
 
 test("Avui: baixa en segon pla i repinta quan arriba benestar nou", async () => {
   const body = { days: make().days, updatedAt: 5 };
   const f = async url => String(url).endsWith("/garmin/wellness") ? new Response(JSON.stringify(body), { status: 200 }) : new Response("{}", { status: 500 });
   const { root } = await screen(db => db.setKV("worker", { url: "https://w.example", appKey: "b".repeat(64) }), f);
-  for (let i = 0; i < 50 && ![...root.querySelectorAll("h2")].some(x => x.textContent === "Recuperació"); i++) await tick();
-  assert.ok([...root.querySelectorAll("h2")].some(x => x.textContent === "Recuperació"), "la targeta apareix després de la baixada");
+  for (let i = 0; i < 50 && ![...root.querySelectorAll("h2")].some(x => x.textContent === "Salut"); i++) await tick();
+  assert.ok([...root.querySelectorAll("h2")].some(x => x.textContent === "Salut"), "la targeta apareix després de la baixada");
 });
 
 test("Avui: un error de Garmin es mostra, amb dades o sense", async () => {
@@ -152,3 +220,4 @@ test("Avui: un error de Garmin es mostra, amb dades o sense", async () => {
   for (let i = 0; i < 50 && !/ha caducat/.test(root.textContent); i++) await tick();
   assert.match(root.textContent, /La clau de Garmin no val o ha caducat/);
 });
+

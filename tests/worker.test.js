@@ -159,7 +159,7 @@ function garminFake({ fail = null, tokenStatus = 200 } = {}) {
     if (u.pathname.endsWith("/token")) return res("jwt-de-prova", tokenStatus);
     if (fail && u.pathname.includes(fail)) return res("", 500);
     if (u.pathname.includes("/hrv/")) return res({ hrvSummaries: [{ calendarDate: "2026-10-24", lastNightAvg: 31, weeklyAvg: 30, status: "BALANCED" }] });
-    if (u.pathname.includes("SleepSummaries")) return res(u.searchParams.get("endDate") === "2026-10-24" ? [{ calendarDate: "2026-10-24", sleepTimeSeconds: 27000, sleepScores: { overall: { value: 85 } } }] : []);
+    if (u.pathname.includes("SleepSummaries")) return res(u.searchParams.get("endDate") === "2026-10-24" ? [{ calendarDate: "2026-10-24", sleepTimeSeconds: 27000, averageRespirationValue: 15.5, avgSleepStress: 19, sleepScores: { overall: { value: 85 } } }] : []);
     if (u.pathname.includes("dailysummaries")) return res({ data: [{ calendarDate: "2026-10-24", heartRate: { restingValue: 49 }, stress: { avgLevel: -1 }, movement: { steps: { value: 8000 } }, bodyBattery: { maxValue: 80, minValue: 12 } }] });
     if (u.pathname.includes("maxmet")) return res([{ generic: { calendarDate: "2026-10-23", vo2MaxPreciseValue: 56.4 } }]);
     if (u.pathname.includes("weight")) return res({ dailyWeightSummaries: [{ summaryDate: "2026-10-24", latestWeight: { weight: 68400 } }] });
@@ -186,7 +186,7 @@ test("Garmin: la primera vegada baixa 120 dies i ajunta els camps per dia", asyn
   env.GARMIN_API_KEY = GKEY; garminFake();
   const g = await wellness();
   assert.equal(g.error, null); assert.equal(g.updatedAt, NOW);
-  assert.deepEqual(g.days["2026-10-24"], { hrvLast: 31, hrvWeekly: 30, hrvStatus: "BALANCED", sleepSec: 27000, sleepScore: 85, rhr: 49, steps: 8000, bbHigh: 80, bbLow: 12, bbWake: 74, weight: 68.4 });
+  assert.deepEqual(g.days["2026-10-24"], { hrvLast: 31, hrvWeekly: 30, hrvStatus: "BALANCED", sleepSec: 27000, sleepScore: 85, resp: 15.5, sleepStress: 19, rhr: 49, steps: 8000, bbHigh: 80, bbLow: 12, bbWake: 74, weight: 68.4 });
   assert.equal(g.days["2026-10-23"].vo2max, 56.4);
   assert.equal(calls[0].auth, "ApiKey " + GKEY);
   assert.ok(calls.slice(1).every(c => c.auth === "Bearer jwt-de-prova"), "la clau només va a la petició del token");
@@ -223,4 +223,12 @@ test("Garmin: si falla un bloc, es diu; si és dels principals, l'historial es t
   const later = await (await worker.fetch(new Request("https://w.example/garmin/wellness", { headers: { Authorization: "Bearer " + APP_KEY } }), env, {}, NOW + 16 * 60_000)).json();
   assert.equal(later.error, null);
   assert.ok(calls.some(c => c.url.includes("/hrv/daily/2026-06-27/")), "torna a demanar tot l'historial");
+});
+
+test("Garmin: amb dades de la versió anterior torna a baixar l'historial de seguida, sense perdre res", async () => {
+  env.GARMIN_API_KEY = GKEY; garminFake();
+  await env.FF_DATA.put("runtracker:garmin:wellness", JSON.stringify({ days: { "2026-05-01": { rhr: 47 } }, updatedAt: NOW - 1000, triedAt: NOW - 1000, error: null, source: "garmin-personal-api" }));
+  const g = await wellness();
+  assert.equal(g.days["2026-10-24"].resp, 15.5); assert.equal(g.days["2026-05-01"].rhr, 47);
+  calls.length = 0; await wellness(); assert.equal(calls.length, 0);
 });

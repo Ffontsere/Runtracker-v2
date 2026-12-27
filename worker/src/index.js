@@ -20,7 +20,7 @@ import { fetchGarmin, BACKFILL_DAYS, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE 
 const P = "runtracker:";
 const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, ticket: t => P + "strava:ticket:" + t, sync: c => P + "sync:" + c,
   gWellness: P + "garmin:wellness" };
-export const SYNC_COLLECTIONS = ["strength", "body", "strengthState", "settings", "actNotes"];
+export const SYNC_COLLECTIONS = ["strength", "body", "strengthState", "settings", "actNotes", "health"];
 const STRAVA_AUTH = "https://www.strava.com/oauth/authorize";
 const STRAVA_TOKEN = "https://www.strava.com/oauth/token";
 
@@ -168,7 +168,7 @@ async function syncPut(req, env, col, now) {
 /** Camps de benestar que es desen (tot el que no hi sigui es descarta). Nombres, excepte els marcats com a text. */
 export const WELLNESS_FIELDS = {
   rhr: "n", hrvLast: "n", hrvWeekly: "n", hrvStatus: "s", sleepSec: "n", sleepScore: "n",
-  bbHigh: "n", bbLow: "n", bbWake: "n", stressAvg: "n", weight: "n", vo2max: "n", steps: "n",
+  bbHigh: "n", bbLow: "n", bbWake: "n", stressAvg: "n", resp: "n", sleepStress: "n", weight: "n", vo2max: "n", steps: "n",
 };
 export const WELLNESS_MAX_DAYS = 400;
 
@@ -195,9 +195,9 @@ function merge(days, fresh) {
 
 /** Refresca des de Garmin si toca. Un error no perd el que ja hi havia: es desa i es torna a l'app. */
 async function refreshWellness(env, cur, now) {
-  const wait = cur.error ? RETRY_MS : REFRESH_MS;
-  if (cur.triedAt && now - cur.triedAt < wait) return cur;
   const backfill = cur.source !== SOURCE;
+  const wait = cur.error ? RETRY_MS : backfill ? 0 : REFRESH_MS;   // camps nous: no cal esperar les 3 h
+  if (cur.triedAt && now - cur.triedAt < wait) return cur;
   const next = { ...cur, triedAt: now, error: null };
   try {
     const r = await fetchGarmin(env.GARMIN_API_KEY, { now, span: backfill ? BACKFILL_DAYS : REFRESH_DAYS });

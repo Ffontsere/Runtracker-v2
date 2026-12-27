@@ -3,7 +3,7 @@
 // - Llistes (sessions, mesures): es combinen per id; guanya el registre amb `updatedAt` més recent.
 //   Un registre esborrat es queda com a { id, deleted:true, updatedAt } perquè l'esborrat també viatgi.
 // - Valors (estat de força, configuració): guanya el més recent.
-// - Notes de les sortides (RPE, sensacions, cursa, temperatura): llista per id, com les sessions.
+// - Notes de les sortides (RPE, sensacions, cursa, temperatura) i dies malalt: llista per id, com les sessions.
 // Les sortides no es copien: Strava ja les guarda.
 
 import { workerClient, SyncError } from "./strava.js";
@@ -52,6 +52,11 @@ const LOCAL = {
     read: async db => (await db.getKV("actNotes")) || [],
     merge: mergeLists,
     write: async (db, v) => { await db.setKV("actNotes", v); await applyNotes(db); },
+  },
+  health: {
+    read: async db => (await db.getKV("health")) || [],
+    merge: mergeLists,
+    write: (db, v) => db.setKV("health", v),
   },
   settings: {
     read: async db => {

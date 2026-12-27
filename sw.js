@@ -8,7 +8,7 @@
 
 // Canvia VERSION a cada publicació: la còpia nova es baixa sencera i la vella s'esborra, així
 // la pàgina mai barreja fitxers de dues versions (p. ex. l'HTML vell amb l'estil nou).
-const VERSION = "2026-12-27.1";
+const VERSION = "2026-12-27.3";
 const CACHE = "runtracker-v2-" + VERSION;
 const NET_TIMEOUT = 3000;
 
@@ -36,6 +36,7 @@ const APP_FILES = [
   "./js/data/config.js",
   "./js/data/db.js",
   "./js/data/garmin.js",
+  "./js/data/health.js",
   "./js/data/migrate.js",
   "./js/data/notes.js",
   "./js/data/recalc.js",
@@ -51,6 +52,7 @@ const APP_FILES = [
   "./js/engine/derive.js",
   "./js/engine/easy.js",
   "./js/engine/geo.js",
+  "./js/engine/health.js",
   "./js/engine/insights.js",
   "./js/engine/load.js",
   "./js/engine/performance.js",
@@ -60,12 +62,12 @@ const APP_FILES = [
   "./js/engine/strength.js",
   "./js/engine/today.js",
   "./js/engine/weather.js",
-  "./js/engine/wellness.js",
   "./js/ui/activities.js",
   "./js/ui/body.js",
   "./js/ui/chart.js",
   "./js/ui/climate.js",
   "./js/ui/dom.js",
+  "./js/ui/health.js",
   "./js/ui/maps.js", "./js/ui/schematics.js",
   "./js/ui/profile.js",
   "./js/ui/progress.js",
