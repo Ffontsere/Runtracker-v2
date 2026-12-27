@@ -221,3 +221,11 @@ test("Avui: un error de Garmin es mostra, amb dades o sense", async () => {
   assert.match(root.textContent, /La clau de Garmin no val o ha caducat/);
 });
 
+
+test("Salut és una pestanya de la barra, i sense dades ho explica", async () => {
+  assert.match(HTML, /<nav[\s\S]*data-route="salut"[\s\S]*<\/nav>/);
+  const { renderHealth } = await import("../js/ui/health.js");
+  const { root, db } = await screen();
+  await renderHealth(root, { db, now: () => NOW, fetchImpl: async () => new Response("{}", { status: 500 }) });
+  assert.match(root.textContent, /Encara no hi ha dades de Garmin/); assert.ok(btn(root, "No em trobo bé"));
+});

@@ -1,4 +1,4 @@
-// RunTracker v2 — Salut: la targeta d'Avui, el formulari de «No em trobo bé» i la pantalla amb els 90 dies (#/salut).
+// RunTracker v2 — Salut: la targeta d'Avui, el formulari de «No em trobo bé» i la pestanya amb els 90 dies (#/salut).
 
 import { h, say, fmtInt } from "./dom.js";
 import { lineChart } from "./chart.js";
@@ -82,7 +82,7 @@ export function returnCard({ db, fetchImpl, now, plan, onDone }) {
 /** Targeta dels senyals de Garmin. null si no hi ha ni dades ni cap error per explicar. */
 export function healthCard(s, error, { link = true } = {}) {
   const err = error ? h("p.small.alert.warn", error) : null;
-  const head = right => h("div.card-head", h("h2", { id: "h-well" }, "Salut"), right);
+  const head = right => h("div.card-head", h("h2", { id: "h-well" }, link ? "Salut" : "Els teus senyals"), right);
   if (!s) return err ? h("section.card", { "aria-labelledby": "h-well" }, head(null), err) : null;
   const tile = x => {
     const word = x.out ? x.off : x.drift ? "7 dies " + (x.off === "alt" ? "alt" : x.off) : null;
@@ -98,7 +98,7 @@ export function healthCard(s, error, { link = true } = {}) {
       s.bb != null ? h("div.stat", h("b", fmtInt(s.bb)), h("span", "Body Battery"), h("span.usual", "en despertar")) : null),
     h("p", s.stale ? "Les últimes dades de Garmin són velles: sincronitza el rellotge amb Garmin Connect." : healthAdvice(s)),
     err,
-    link ? h("a.small", { href: "#/salut" }, "Els últims 90 dies") : null);
+    link ? h("a.small", { href: "#/salut" }, "Obre Salut") : null);
 }
 
 /** Pantalla Salut. */
@@ -112,8 +112,10 @@ export async function renderHealth(root, app) {
     const closed = () => add.replaceChildren(h("button.btn", { type: "button", onclick: () => add.replaceChildren(episodeForm({ db, fetchImpl, now, onDone: again, onCancel: closed })) }, "No em trobo bé"));
     closed();
     root.replaceChildren(
-      h("div.stack", h("a.back", { href: "#/avui" }, "← Avui"), h("h1", "Salut")),
+      h("div.stack", h("p.eyebrow", new Date(now).toLocaleDateString("ca-ES", { weekday: "long", day: "numeric", month: "long" })), h("h1", "Salut")),
       ...[act ? illCard({ db, fetchImpl, now, ep: act, onDone: again }) : null, healthCard(s, error, { link: false })].filter(Boolean));
+    if (!act) root.append(h("section.card", { "aria-label": "No em trobo bé" }, add));
+    if (!s && !error) root.append(h("section.card.empty", h("h2", "Encara no hi ha dades de Garmin"), h("p", "Sincronitza el rellotge amb Garmin Connect. Si no has connectat mai Garmin, cal posar-ne la clau al Worker.")));
     const withData = ser.signals.filter(x => x.nightly.some(v => v != null));
     if (withData.length) root.append(h("section.card", { "aria-labelledby": "h-90" }, h("h2", { id: "h-90" }, "Els últims 90 dies"),
       h("div.health-key",
@@ -141,7 +143,7 @@ export async function renderHealth(root, app) {
             h("div.row", h("button.btn.small", { type: "button", onclick: () => li.replaceChildren(episodeForm({ db, fetchImpl, now, ep: e, onDone: again, onCancel: row })) }, "Canvia"), del)), msg);
         };
         row(); return li;
-      })) : h("p.small.muted", "Cap anotat."), act ? null : add));
+      })) : h("p.small.muted", "Cap anotat.")));
   };
   await paint(null);
   const r = await pullWellness(db, { now, ...(fetchImpl ? { fetchImpl } : {}) });

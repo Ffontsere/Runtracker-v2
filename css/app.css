@@ -387,6 +387,8 @@ a{color:var(--link)}
 .nav{background:var(--night);border-top:0}
 .nav a{color:#A9BCC4}
 .nav a[aria-current="page"]{color:var(--gold)}
+.nav ul{padding:0}
+@media (max-width:360px){.nav a{letter-spacing:-.02em}}
 
 /* Peces pròpies: mapes, volta de la setmana, perfil amb franja de pulsacions */
 .map-wall{display:grid;grid-template-columns:repeat(6,1fr);gap:4px;margin-top:14px}
