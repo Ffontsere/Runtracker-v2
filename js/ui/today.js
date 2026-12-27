@@ -95,14 +95,14 @@ export async function renderToday(root, app) {
       return;
     }
     const row = x => {
-      const val = x.key === "sleep" ? hm(x.value) + (x.score != null ? ` · ${x.score}` : "") : `${fmtInt(x.value)}${x.unit ? " " + x.unit : ""}`;
-      const note = x.base != null ? ` · habitual ${fmtInt(x.base)}` : "";
+      const val = x.key === "sleep" ? hm(x.value) : `${fmtInt(x.value)}${x.unit ? " " + x.unit : ""}`;
+      const note = x.base != null ? ` · habitual ${fmtInt(x.base)}` : x.key === "sleep" && x.score != null ? ` · puntuació ${x.score}` : "";
       return h("div.stat", { dataset: { tone: x.tone } }, h("b", val), h("span", x.label + note + (x.level && x.level !== "normal" && x.key !== "readiness" ? ` (${x.level})` : x.key === "readiness" && x.level ? ` (${String(x.level).toLowerCase()})` : "")));
     };
     wellBox.replaceChildren(h("section.card", { "aria-labelledby": "h-well", dataset: { tone: ws.stale ? "" : ws.tone } },
       h("div.card-head", h("h2", { id: "h-well" }, "Recuperació"),
         h("span.small.muted", ws.stale ? `Dades de fa ${ws.ageDays} dies` : "Garmin")),
-      h("div.stats", ...ws.signals.map(row)),
+      h("div.stats.pairs", ...ws.signals.map(row)),
       ws.stale ? h("p.small.muted", "Les últimes dades de Garmin són velles: sincronitza el rellotge amb Garmin Connect.")
         : h("p.small", wellnessAdvice(ws)),
       wellError ? h("p.small.alert.warn", wellError) : null,

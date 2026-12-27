@@ -5,8 +5,9 @@
 import { dateStr, daysAgo } from "./dates.js";
 
 export const WELLNESS = {
-  baselineDays: 28,       // finestra de la teva línia base (sense comptar avui)
+  baselineDays: 60,       // finestra de la teva línia base (sense comptar avui); prou llarga perquè una mala ratxa no l'arrossegui
   minForBaseline: 7,      // dies mínims perquè la base valgui
+  hrvDropPct: 0.10,       // un 10 % per sota de la base ja és "baixa", encara que la desviació sigui gran
   hrvLowSd: 1,            // HRV per sota de la base en aquestes desviacions → "baixa" (2 → "molt baixa")
   hrvLowPct: 0.07,        // si encara no hi ha prou dies per a la desviació: 7 % per sota de la base
   rhrHigh: 4,             // bpm per sobre de la base → "alta"
@@ -31,6 +32,8 @@ export function baseline(days, field, day, now) {
 }
 
 const TONE_RANK = { ok: 0, warn: 1, bad: 2 };
+/** Estat d'HRV del rellotge (compara la mitjana de 7 dies amb el teu rang personal). Els altres no alerten. */
+const HRV_STATUS = { UNBALANCED: { tone: "warn", level: "desequilibrada" }, LOW: { tone: "bad", level: "baixa" }, POOR: { tone: "bad", level: "molt baixa" } };
 
 /**
  * @param {{ days: Record<string, object> }} wellness  el que desa js/data/garmin.js
@@ -52,11 +55,13 @@ export function wellnessSummary(wellness, now) {
     let tone = "ok", level = null;
     if (b) {
       const diff = v.hrvLast - b.mean;
-      const low = b.sd ? diff < -WELLNESS.hrvLowSd * b.sd : diff < -WELLNESS.hrvLowPct * b.mean;
+      const low = diff < -WELLNESS.hrvDropPct * b.mean || (b.sd ? diff < -WELLNESS.hrvLowSd * b.sd : diff < -WELLNESS.hrvLowPct * b.mean);
       const veryLow = b.sd ? diff < -2 * b.sd : diff < -2 * WELLNESS.hrvLowPct * b.mean;
       tone = veryLow ? "bad" : low ? "warn" : "ok";
       level = veryLow ? "molt baixa" : low ? "baixa" : diff > 0 ? "per sobre" : "normal";
     }
+    const watch = HRV_STATUS[v.hrvStatus];   // si el rellotge ho veu pitjor que la nostra base, mana el rellotge
+    if (watch && TONE_RANK[watch.tone] > TONE_RANK[tone]) ({ tone, level } = watch);
     signals.push({ key: "hrv", label: "HRV", value: v.hrvLast, unit: "ms", base: b ? Math.round(b.mean) : null, level, tone, garminStatus: v.hrvStatus || null });
   }
   if (typeof v.rhr === "number") {
@@ -85,7 +90,7 @@ export function wellnessAdvice(s) {
   const bad = s.signals.filter(x => x.tone !== "ok").map(x => x.key);
   const names = { hrv: "l'HRV", rhr: "la FC en repòs", sleep: "el son" };
   const list = bad.map(k => names[k]).filter(Boolean);
-  if (!list.length) return "Les senyals estan dins del teu normal.";
+  if (!list.length) return "Cap senyal clarament fora del teu habitual. Això no detecta si estàs malalt: si no et trobes bé, no entrenis fort.";
   const txt = list.length === 1 ? list[0] : list.slice(0, -1).join(", ") + " i " + list.at(-1);
   const first = txt.charAt(0).toUpperCase() + txt.slice(1);
   return s.tone === "bad"

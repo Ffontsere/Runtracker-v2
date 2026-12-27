@@ -32,7 +32,7 @@ test("dia normal: tot verd i frase tranquil·la", () => {
   const s = wellnessSummary(make(), NOW);
   assert.equal(s.tone, "ok"); assert.equal(s.stale, false);
   assert.deepEqual(s.signals.map(x => x.key), ["hrv", "rhr", "sleep", "bb", "readiness"]);
-  assert.match(wellnessAdvice(s), /dins del teu normal/);
+  assert.match(wellnessAdvice(s), /Cap senyal clarament fora/);
 });
 
 test("HRV molt per sota de la teva base amb poc son: senyal vermella i frase", () => {
@@ -131,7 +131,7 @@ test("Avui: amb dades desades surt la targeta i no toca l'Estat", async () => {
   const card = [...root.querySelectorAll("section.card")].find(c => /Recuperació/.test(c.querySelector("h2")?.textContent || ""));
   assert.ok(card, "hi ha la targeta");
   assert.match(card.textContent, /40 ms.*HRV/s);
-  assert.match(card.textContent, /5 h 00 · 50/);
+  assert.match(card.textContent, /5 h 00Son · puntuació 50/);
   assert.match(card.textContent, /no acompanyen/);
   assert.match(card.textContent, /no canvia l'Estat/);
   assert.match(card.textContent, /Disposició \(Garmin\) \(moderada\)/, "el nivell de Garmin es mostra en català");
@@ -151,4 +151,14 @@ test("Avui: un error de Garmin es mostra, amb dades o sense", async () => {
   const { root } = await screen(db => db.setKV("worker", { url: "https://w.example", appKey: "b".repeat(64) }), f);
   for (let i = 0; i < 50 && !/ha caducat/.test(root.textContent); i++) await tick();
   assert.match(root.textContent, /La clau de Garmin no val o ha caducat/);
+});
+
+test("HRV un 14 % sota la base, o fora de rang segons el rellotge: s'avisa", () => {
+  const w = make({ hrvLast: 25 });
+  for (let n = 1; n <= 30; n++) w.days[day(n)].hrvLast = 29 + (n % 2 ? 6 : -6);   // base 29, molt variable
+  assert.equal(wellnessSummary(w, NOW).signals[0].tone, "warn");
+  const s = wellnessSummary(make({ hrvStatus: "LOW" }), NOW);
+  assert.equal(s.signals[0].tone, "bad"); assert.equal(s.signals[0].level, "baixa");
+  assert.equal(wellnessSummary(make({ hrvStatus: "UNBALANCED" }), NOW).tone, "warn");
+  assert.equal(wellnessSummary(make({ hrvStatus: "BALANCED" }), NOW).tone, "ok");
 });
