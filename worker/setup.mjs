@@ -17,7 +17,6 @@ import { dirname, join } from "node:path";
 const HERE = dirname(fileURLToPath(import.meta.url));
 const TOML = join(HERE, "wrangler.toml");
 const KEY_FILE = join(HERE, ".app-key");
-const PUSH_FILE = join(HERE, ".garmin-push-key");
 export const WRANGLER = process.env.RT_WRANGLER || "npx --yes wrangler@4.149.0";
 const say = (...a) => console.log(...a);
 const ok = s => say("  ✓ " + s);
@@ -74,6 +73,18 @@ async function askHidden(question) {
     };
     stdin.on("data", on);
   });
+}
+
+/** Clau personal de Garmin: opcional. S'escriu aquí i va directa al secret; no es desa a cap fitxer. */
+async function garminKey(have, replace) {
+  if (have.has("GARMIN_API_KEY") && !replace) return ok("La clau de Garmin ja hi era (per canviar-la: --clau-garmin)");
+  if (!replace && !process.stdin.isTTY && !process.env.GARMIN_API_KEY) return ok("Garmin sense configurar (afegeix --clau-garmin quan vulguis)");
+  say("  Opcional. A https://connect.garmin.com (ordinador) → Configuració → Personal API Key → Create Key.");
+  const key = process.env.GARMIN_API_KEY || await askHidden("  Enganxa la clau i prem Enter (buit per saltar-ho): ");
+  if (!key) return ok("Garmin sense configurar");
+  const r = wrangler("secret put GARMIN_API_KEY", { input: key + "\n" });
+  if (r.code !== 0) throw new SetupError("No s'ha pogut desar GARMIN_API_KEY:\n" + r.out.slice(0, 400));
+  ok("Clau de Garmin desada");
 }
 
 async function verify(url, appKey) {
@@ -134,15 +145,6 @@ export async function main(argv = process.argv.slice(2)) {
     writeFileSync(KEY_FILE, appKey + "\n");
     ok("Clau de l'app nova generada i desada");
   } else ok("La clau de l'app ja hi era: no la canvio");
-  // Clau de l'Action de GitHub que baixa les dades de Garmin: només pot escriure benestar i llegir/escriure els tokens de Garmin.
-  let pushKey = existsSync(PUSH_FILE) ? readFileSync(PUSH_FILE, "utf8").trim() : null;
-  if (!have.has("GARMIN_PUSH_KEY") || !pushKey) {
-    pushKey = randomBytes(32).toString("hex");
-    const r = wrangler("secret put GARMIN_PUSH_KEY", { input: pushKey + "\n" });
-    if (r.code !== 0) throw new SetupError("No s'ha pogut desar GARMIN_PUSH_KEY:\n" + r.out.slice(0, 400));
-    writeFileSync(PUSH_FILE, pushKey + "\n");
-    ok("Clau de l'Action de Garmin generada i desada");
-  } else ok("La clau de l'Action de Garmin ja hi era");
   if (!have.has("STRAVA_CLIENT_SECRET")) {
     say("  Copia el «Client Secret» de https://www.strava.com/settings/api (botó «Show»).");
     const secret = await askHidden("  Enganxa'l aquí i prem Enter: ");
@@ -151,6 +153,9 @@ export async function main(argv = process.argv.slice(2)) {
     if (r.code !== 0) throw new SetupError("No s'ha pogut desar el secret de Strava:\n" + r.out.slice(0, 400));
     ok("Secret de Strava desat");
   } else ok("El secret de Strava ja hi era");
+
+  step("Garmin");
+  await garminKey(have, argv.includes("--clau-garmin"));
 
   step("Comprovació");
   // Els secrets triguen uns segons a arribar al Worker.
@@ -174,9 +179,6 @@ Fet. Queden unes coses, i la primera la puc fer jo:
      Clau de l'app:     ${appKey}
    (La clau també és a worker/.app-key, que no es puja a GitHub.)
 
-3. Només per a Garmin: com a secrets del repositori a GitHub (Settings → Secrets and variables → Actions):
-     RT_WORKER_URL       ${url}
-     GARMIN_PUSH_KEY     el contingut de worker/.garmin-push-key
 ────────────────────────────────────────────────────────────`);
   return { url, appKey, kvId: id };
 }

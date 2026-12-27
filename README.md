@@ -49,8 +49,6 @@ js/data/        emmagatzematge i sincronització
   garmin.js       baixa el benestar de Garmin del Worker i el desa al mòbil
   recalc.js       recàlcul de totes les sortides quan canvia la FC
 worker/         Worker de Cloudflare ff-runtracker (token de Strava, còpia i benestar de Garmin)
-scripts/        Python de Garmin: garmin_login.py (una vegada), garmin_sync.py (Action) i garmin_extract.py
-.github/        Action «Garmin sync» (veure worker/README.md)
 tests/          proves del motor i comparació amb la v1
 prototype/      prototip de Força i Cos (es construeix a dist/)
 BUGS-v1.md      el que s'ha trobat a la v1 en portar-la
