@@ -33,6 +33,8 @@ js/engine/      càlculs purs, sense pantalla ni emmagatzematge
   climate.js      millor hora de cada dia, hora a hora, sortides sense el temps del dia
   schedule.js     quina sessió de força toca, setmanes regulars, dia de la llarga
   today.js        resum d'Avui i millor hora per córrer
+  cost.js         què et passa factura: efecte de cada tipus de dia sobre la VFC i la FC en repòs (regressió)
+  sleep.js        deute de son de 7 dies i regularitat d'horari
   health.js       senyals nocturns de Garmin contra el teu habitual de 90 dies, dies malalt i tornada; no toca l'Estat
   easy.js         TRIMP recomanat per a una sessió fàcil: sessió mitjana × fracció segons l'estat, amb límit d'ACWR 1,3
   derive.js       mètriques que surten dels streams (TRIMP exacte, zones, VO₂, deriva)

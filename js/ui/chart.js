@@ -101,6 +101,31 @@ export function lineChart(root, o) {
 }
 
 /**
+ * Efectes amb el seu interval, al voltant del zero. Una fila per efecte.
+ * @param {{rows:{label:string,sub?:string,eff:number,lo:number,hi:number,cls:string,first?:boolean}[], fmt:(v:number)=>string, label:string}} o
+ */
+export function effectChart(root, o) {
+  const W = 320, rowH = 24, top = 6, H = top + o.rows.length * rowH + 20, L = 112, Rr = 44;
+  const lim = Math.max(1, ...o.rows.map(r => Math.max(Math.abs(r.lo), Math.abs(r.hi)))) * 1.05;
+  const X = v => L + (v + lim) / (2 * lim) * (W - L - Rr);
+  const svg = s("svg", { viewBox: `0 0 ${W} ${H}`, class: "chart-svg", role: "img", "aria-label": o.label });
+  for (const t of ticks(-lim, lim, 4)) {
+    svg.append(s("line", { x1: X(t), x2: X(t), y1: top, y2: H - 18, class: t === 0 ? "eff-zero" : "chart-grid" }));
+    const tx = s("text", { x: X(t), y: H - 5, class: "chart-axis", "text-anchor": "middle" }); tx.textContent = o.fmt(t); svg.append(tx);
+  }
+  o.rows.forEach((r, i) => {
+    const y = top + i * rowH + rowH / 2;
+    if (r.first && i) svg.append(s("line", { x1: 0, x2: W, y1: y - rowH / 2, y2: y - rowH / 2, class: "chart-grid" }));
+    const text = (x, str, cls, anchor) => { const tx = s("text", { x, y: y + 4, class: cls, "text-anchor": anchor }); tx.textContent = str; svg.append(tx); };
+    if (r.first) text(0, r.label, "eff-label", "start");
+    if (r.sub) text(L - 8, r.sub, "chart-axis", "end");
+    svg.append(s("line", { x1: X(r.lo), x2: X(r.hi), y1: y, y2: y, class: "eff-ci " + r.cls }), s("circle", { cx: X(r.eff), cy: y, r: 4.5, class: "eff-dot " + r.cls }));
+    text(W, o.fmt(r.eff), "eff-value " + r.cls, "end");
+  });
+  root.append(svg);
+}
+
+/**
  * Gràfic de barres verticals. Cada barra té la seva etiqueta en passar-hi el dit o amb el teclat.
  * @param {{items:{label:string,value:number,strong?:boolean}[], fmt?:(v)=>string, xFmt?:(l)=>string, target?:number, targetLabel?:string, height?:number, label:string}} o
  */
