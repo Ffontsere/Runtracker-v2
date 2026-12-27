@@ -85,6 +85,9 @@ Genera una clau nova i deixa d'acceptar l'anterior. Després l'has d'actualitzar
 | `POST /strava/disconnect` | l'app | esborra els tokens |
 | `GET/PUT /sync/<col>` | l'app | llegeix o desa una col·lecció; respon 409 si un altre mòbil l'ha canviada |
 | `GET /garmin/wellness` | l'app | benestar de Garmin per dia; si toca, abans el demana a Garmin |
+| `POST /pausa/cos` | l'app Pausa, amb la clau `PAUSA_KEY` | estrès, pols i respiració del rellotge durant fins a 8 sessions. No desa res i només accepta l'origen de `PAUSA_URL` |
+
+La clau de Pausa es crea o es canvia amb `node worker/clau-pausa.mjs` i queda a `worker/.pausa-key`, que no es puja a GitHub. No serveix per a cap altra ruta.
 
 Totes les rutes de l'app demanen `Authorization: Bearer <clau de l'app>` i només accepten l'origen de `APP_URL`.
 

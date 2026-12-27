@@ -110,3 +110,65 @@ export async function fetchGarmin(apiKey, { start, end, latest = false, fetchImp
   const core = !["HRV", "son", "resum diari"].some(l => failed.some(f => f.startsWith(l + " ")));
   return { days, failed, core };
 }
+
+// ── Pausa (app de meditació): què deia el rellotge durant una sessió. Només llegeix ──
+const QUIET = /breath|medit|yoga|mindful/i;
+const MARGE = 10 * 60_000;       // minuts d'abans i de després que es comparen
+const PULS_MIN = 9.5 * 60_000;   // Garmin dona un pols cada 2 min: per sota d'uns 10 min, la mitjana no vol dir res
+const LECTURES_MIN = 3;
+
+/** Lectures [ms, pols] de la resposta de Garmin, ordenades i sense les buides. */
+export function heartSamples(r) {
+  const col = (name, def) => (r?.heartRateValueDescriptors || []).find(d => d?.key === name)?.index ?? def;
+  const t = col("timestamp", 0), h = col("heartrate", 1);
+  return (r?.heartRateValues || []).filter(v => Array.isArray(v) && Number.isFinite(v[t]) && pos(v[h])).map(v => [v[t], v[h]]).sort((a, b) => a[0] - b[0]);
+}
+/** Hora GMT de Garmin («2026-12-27 15:15:27» o «2026-12-27T15:15:27.0») en ms. */
+const gmt = v => (typeof v === "string" ? Date.parse(v.replace(" ", "T").replace(/(\.\d+)?Z?$/, "Z")) : NaN);
+const mitjana = (samples, from, to) => {
+  const v = samples.filter(([t]) => t >= from && t < to).map(([, h]) => h);
+  return v.length >= LECTURES_MIN ? Math.round(v.reduce((a, b) => a + b, 0) / v.length) : null;
+};
+
+/**
+ * Per a cada sessió { inici, fi } (ms):
+ *  - "gravada": hi ha una activitat de respiració o meditació a la mateixa hora
+ *  - "pols": no es va gravar, però dura prou per fer mitjanes del pols del dia
+ *  - "cap": el rellotge ja ha sincronitzat i no hi ha res útil
+ *  - "pendent": el rellotge encara no ha sincronitzat aquella estona
+ */
+export async function pausaBody(apiKey, sessions, { now = Date.now(), fetchImpl = (...a) => fetch(...a) } = {}) {
+  if (!sessions.length) return [];
+  const token = await obtainToken(apiKey, fetchImpl);
+  const get = async (label, path) => {
+    const r = await fetchImpl(BASE + path, { headers: { Authorization: "Bearer " + token, Accept: "application/json" }, signal: AbortSignal.timeout(20_000) });
+    if (!r.ok) throw new Error(`Garmin no ha donat ${label} (${r.status}).`);
+    const text = await r.text();
+    return text ? JSON.parse(text) : null;
+  };
+  const today = localDay(now);
+  const days = [...new Set(sessions.flatMap(s => [localDay(s.inici - MARGE), localDay(s.fi + MARGE)]))].filter(d => d <= today).sort();
+  const [list, ...hearts] = await Promise.all([
+    get("les activitats", `/activitylist-service/activities/search/activities?startDate=${days[0]}&endDate=${days.at(-1)}&limit=99`),
+    ...days.map(d => get("el pols", `/wellness-service/wellness/dailyHeartRate?date=${d}`)),
+  ]);
+  const samples = hearts.flatMap(heartSamples).sort((a, b) => a[0] - b[0]);
+  const quiet = (Array.isArray(list) ? list : []).filter(a => QUIET.test(a?.activityType?.typeKey || "")).map(a => {
+    const start = gmt(a.startTimeGMT), end = start + a.duration * 1000;
+    if (!Number.isFinite(end)) throw new Error("Garmin ha canviat el format de les activitats.");
+    return { id: a.activityId, start, end };
+  });
+  return Promise.all(sessions.map(async ({ inici, fi }) => {
+    // Han de coincidir almenys la meitat de la més llarga: així una activitat no serveix per a dues sessions.
+    const act = quiet.find(a => Math.min(a.end, fi) - Math.max(a.start, inici) >= Math.max(a.end - a.start, fi - inici) / 2);
+    if (act) {
+      const d = (await get("el detall de l'activitat", `/activity-service/activity/${encodeURIComponent(act.id)}`))?.summaryDTO;
+      const a = nonNeg(d?.startStress), b = nonNeg(d?.endStress), resp = pos(d?.avgRespirationRate), hr = pos(d?.averageHR);
+      return { estat: "gravada", estres: a === undefined || b === undefined ? null : [a, b], pols: hr ? Math.round(hr) : null, resp: resp ? Math.round(resp * 10) / 10 : null };
+    }
+    if (!samples.length || samples.at(-1)[0] < fi + MARGE - 120_000) return { estat: "pendent" };
+    if (fi - inici < PULS_MIN) return { estat: "cap" };
+    const p = { abans: mitjana(samples, inici - MARGE, inici), durant: mitjana(samples, inici, fi), despres: mitjana(samples, fi, fi + MARGE) };
+    return Object.values(p).includes(null) ? { estat: "cap" } : { estat: "pols", ...p };
+  }));
+}

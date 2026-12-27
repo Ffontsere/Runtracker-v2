@@ -249,3 +249,70 @@ test("Garmin: un tram antic que falla tres vegades no atura la resta", async () 
   garminFake(); const b = await at(NOW + 16 * 60_000);
   assert.equal(b.error, null); assert.equal(b.pending, true, "després de l'error, continua");
 });
+
+// ── Pausa ──
+const PKEY = "clau-de-pausa", T0 = Date.parse("2026-10-24T06:00:00Z"), MIN = 60_000;
+/** Pols cada 2 min des de les 5:30 fins a `fins`: 70 abans de T0, 58 durant 10 min i 61 després. */
+function pausaFake({ fins = T0 + 60 * MIN, acts = [], heartStatus = 200, detall = {} } = {}) {
+  env.GARMIN_API_KEY = GKEY; env.PAUSA_KEY = PKEY; env.PAUSA_URL = "https://pausa.example/";
+  const vals = []; for (let t = T0 - 30 * MIN; t <= fins; t += 2 * MIN) vals.push([t, t < T0 ? 70 : t < T0 + 10 * MIN ? 58 : 61]);
+  globalThis.fetch = async (url, init) => {
+    const u = new URL(url);
+    calls.push({ url: u.pathname + u.search, auth: init.headers.Authorization, method: init.method || "GET" });
+    const res = (body, status = 200) => new Response(typeof body === "string" ? body : JSON.stringify(body), { status });
+    if (u.pathname.endsWith("/token")) return res("jwt-de-prova");
+    if (u.pathname.endsWith("dailyHeartRate")) return res({ heartRateValueDescriptors: [{ index: 0, key: "timestamp" }, { index: 1, key: "heartrate" }], heartRateValues: [...vals, [T0, null]] }, heartStatus);
+    if (u.pathname.includes("activitylist")) return res(acts);
+    return res({ locationName: "Casa", summaryDTO: { averageHR: 57.4, startStress: 24, endStress: 23, avgRespirationRate: 9.63, startLatitude: 41.6, ...detall } });
+  };
+}
+const resp = (min, start = "2026-10-24 06:00:20") => ({ activityId: 2, activityType: { typeKey: "breathwork" }, startTimeGMT: start, duration: min * 60 });
+const cos = (sessions, key = PKEY) => call("/pausa/cos", { method: "POST", key, body: { sessions } });
+const un = async (min, start = T0) => (await (await cos([{ inici: start, fi: start + min * MIN }])).json()).resultats[0];
+
+test("Pausa: una sessió gravada porta estrès, pols i respiració, i res més de l'activitat", async () => {
+  pausaFake({ acts: [{ activityId: 1, activityType: { typeKey: "running" }, startTimeGMT: "2026-10-24 06:00:00", duration: 300 }, resp(5)] });
+  assert.deepEqual(await un(5), { estat: "gravada", estres: [24, 23], pols: 57, resp: 9.6 });
+  assert.equal(env.FF_DATA.m.size, 0);
+  assert.ok(calls.slice(1).every(c => c.method === "GET" && c.auth === "Bearer jwt-de-prova"));
+  pausaFake({ acts: [resp(5)], detall: { startStress: -1 } });
+  assert.equal((await un(5)).estres, null);
+});
+
+test("Pausa: sense gravar, pols d'abans, durant i després només a partir de 10 minuts", async () => {
+  pausaFake();
+  assert.deepEqual(await un(10), { estat: "pols", abans: 70, durant: 58, despres: 61 });
+  assert.deepEqual(await un(5), { estat: "cap" });
+  pausaFake({ fins: T0 + 12 * MIN });
+  assert.deepEqual(await un(10), { estat: "pendent" });
+});
+
+test("Pausa: una activitat d'una altra hora o massa llarga no es barreja", async () => {
+  pausaFake({ acts: [resp(5, "2026-10-24 06:20:00")] });
+  assert.equal((await un(5)).estat, "cap");
+  pausaFake({ acts: [resp(30)] });
+  assert.equal((await un(5)).estat, "cap");
+});
+
+test("Pausa: la seva clau només obre la seva ruta, i la de RunTracker no obre aquesta", async () => {
+  pausaFake();
+  const r = await cos([], PKEY);
+  assert.equal(r.status, 200); assert.deepEqual(await r.json(), { resultats: [] });
+  assert.equal(r.headers.get("Access-Control-Allow-Origin"), "https://pausa.example");
+  assert.equal((await cos([], APP_KEY)).status, 401); assert.equal((await cos([], null)).status, 401);
+  for (const p of ["/garmin/wellness", "/sync/body"]) assert.equal((await call(p, { key: PKEY })).status, 401);
+  assert.equal((await call("/strava/token", { method: "POST", key: PKEY })).status, 401);
+  assert.equal((await call("/garmin/wellness", { method: "OPTIONS", key: null })).headers.get("Access-Control-Allow-Origin"), "https://ffontsere.github.io");
+  delete env.PAUSA_KEY;
+  assert.equal((await cos([], "")).status, 401);
+  assert.equal(calls.length, 0);
+});
+
+test("Pausa: rebutja sessions impossibles i diu els errors de Garmin", async () => {
+  pausaFake({ heartStatus: 500 });
+  const s = { inici: T0, fi: T0 + 5 * MIN };
+  for (const dolenta of [[{ inici: T0 }], [{ inici: s.fi, fi: s.inici }], [{ inici: NOW, fi: NOW + 3600_000 }], [{ inici: NOW - 40 * 86400_000, fi: NOW - 40 * 86400_000 + 1 }], Array(9).fill(s), "x"]) assert.equal((await cos(dolenta)).status, 400);
+  assert.equal(calls.length, 0);
+  const r = await cos([s]);
+  assert.equal(r.status, 502); assert.match((await r.json()).message, /pols \(500\)/);
+});

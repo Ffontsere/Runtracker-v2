@@ -12,10 +12,12 @@
 //   APP_KEY               clau llarga i aleatòria que l'app envia a cada petició (wrangler secret put)
 //   GARMIN_API_KEY        (opcional) clau personal de Garmin Connect, només lectura (wrangler secret put). Caduca com a
 //                         màxim al cap d'un any.
+//   PAUSA_KEY             (opcional) clau de l'app Pausa; només obre /pausa/cos (node worker/clau-pausa.mjs)
+//   PAUSA_URL             adreça de Pausa, l'únic origen que pot cridar /pausa/cos
 //   APP_URL               on torna després de connectar, p. ex. https://ffontsere.github.io/runtracker-v2/
 //   FF_DATA               KV dels projectes personals. Claus amb el prefix "runtracker:".
 
-import { fetchGarmin, localDay, addDays, HISTORY_DAYS, HISTORY_CHUNK, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE } from "./garmin.js";
+import { fetchGarmin, pausaBody, localDay, addDays, HISTORY_DAYS, HISTORY_CHUNK, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE } from "./garmin.js";
 
 const P = "runtracker:";
 const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, ticket: t => P + "strava:ticket:" + t, sync: c => P + "sync:" + c,
@@ -241,12 +243,32 @@ async function wellnessGet(env, now) {
     pending: configured && !cur.error && pendingHistory(cur, now), oldest: cur.backTo || null });
 }
 
+// ── Pausa: una sola ruta, amb la seva pròpia clau i el seu propi origen. No dona accés a res més ──
+const PAUSA_MAX = 8, PAUSA_DIES = 31;
+async function pausa(req, env, now) {
+  if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
+  if (!sameKey(bearer(req), env.PAUSA_KEY)) return fail(env, 401, "unauthorized", "La clau de Pausa no és correcta.");
+  if (req.method !== "POST") return fail(env, 405, "method", "Cal un POST.");
+  if (!env.GARMIN_API_KEY) return fail(env, 409, "not_configured", "Garmin no està configurat al Worker.");
+  let body;
+  try { body = await req.json(); } catch { return fail(env, 400, "bad_json", "El cos no és JSON vàlid."); }
+  const list = body?.sessions;
+  const valid = s => Number.isFinite(s?.inici) && Number.isFinite(s?.fi) && s.inici < s.fi && s.fi - s.inici <= 3 * 3600_000 && s.inici > now - PAUSA_DIES * 86400_000 && s.fi <= now + 5 * 60_000;
+  if (!Array.isArray(list) || list.length > PAUSA_MAX || !list.every(valid)) return fail(env, 400, "bad_request", `Calen fins a ${PAUSA_MAX} sessions { inici, fi } dels últims ${PAUSA_DIES} dies.`);
+  try {
+    return json(env, 200, { resultats: await pausaBody(env.GARMIN_API_KEY, list, { now }) });
+  } catch (e) {
+    return fail(env, 502, "garmin", e.message);
+  }
+}
+
 export default {
   async fetch(req, env, _ctx, now = Date.now()) {
     try {
       checkEnv(env);
       const url = new URL(req.url);
       const path = url.pathname.replace(/\/+$/, "") || "/";
+      if (path === "/pausa/cos" && env.PAUSA_URL) return await pausa(req, { ...env, APP_URL: env.PAUSA_URL }, now);
       if (req.method === "OPTIONS") return new Response(null, { status: 204, headers: cors(env) });
       if (req.method === "GET" && path === "/") return json(env, 200, { ok: true, app: "ff-runtracker" });
       if (req.method === "GET" && path === "/strava/connect") return connect(req, env);
