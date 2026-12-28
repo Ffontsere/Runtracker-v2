@@ -62,7 +62,7 @@ test("nova mesura i esborrar-la", async () => {
   root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(async () => (await B.loadBody(db)).length === 2);
   await wait(() => /Mesura desada/.test(root.textContent));
-  assert.ok(root.querySelector(".spark"), "amb dues pesades surt la línia");
+  assert.ok(root.querySelector(".chart-svg .chart-line"), "amb dues pesades surt la línia");
   root.querySelector("#b-weight").value = "700";
   root.querySelector("#b-weight").form.dispatchEvent(new window.Event("submit", { cancelable: true }));
   await wait(() => /Pes ha d'estar entre 30 i 200/.test(root.textContent));
