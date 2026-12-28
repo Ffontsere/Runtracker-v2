@@ -3,6 +3,8 @@
 import { h, say, fmtInt } from "./dom.js";
 import { fmtPace, fmtDur } from "./activities.js";
 import { lineChart, barChart } from "./chart.js";
+import { s as svg } from "./maps.js";
+import { dateStr } from "../engine/dates.js";
 import { formSeries, weeklyVolume, yearProgress, personalBests, predictions, vo2Series, activeZones, validateZones } from "../engine/progress.js";
 import { calcACWR, calcMonotony } from "../engine/load.js";
 import { blockReport, loadResponse, calcStreaks } from "../engine/performance.js";
@@ -66,15 +68,15 @@ function forma(ctx) {
         h("div.stat", h("b", sign(fs.now.tsb)), h("span", "forma (TSB)"))));
     lineChart(card, {
       label: "Fitness i fatiga dels últims 120 dies i projecció de 14 dies",
-      labels: all.map(p => p.date), xFmt: dm, yFmt: v => String(Math.round(v)),
+      labels: all.map(p => p.date), xFmt: dm, yFmt: v => String(Math.round(v)), zero: true, // l'àrea ha de sortir de zero
       series: [
-        { key: "ctl", name: "Fitness (CTL)", cls: "s1", values: all.map(p => p.ctl), dashFrom: cut },
+        { key: "ctl", name: "Fitness (CTL)", cls: "s1", values: all.map(p => p.ctl), dashFrom: cut, area: true },
         { key: "atl", name: "Fatiga (ATL)", cls: "s2", values: all.map(p => p.atl), dashFrom: cut },
       ],
     });
-    const tsbCard = h("div.stack", h("p.eyebrow", "Forma (TSB)"));
+    const tsbCard = h("div.stack", h("p.eyebrow", "Forma (TSB): verd, fresc; taronja, carregat"));
     lineChart(tsbCard, {
-      label: "Forma (TSB) dels últims 120 dies i projecció", height: 120, zero: true,
+      label: "Forma (TSB) dels últims 120 dies i projecció", height: 150, zero: true, signed: true,
       labels: all.map(p => p.date), xFmt: dm, yFmt: v => String(Math.round(v)),
       series: [{ key: "tsb", name: "Forma (TSB)", cls: "s1", values: all.map(p => p.tsb), dashFrom: cut }],
     });
@@ -103,8 +105,9 @@ function forma(ctx) {
     label: "Quilòmetres per setmana de les últimes 16 setmanes",
     items: wv.map(w => ({ label: w.week, value: w.km, strong: w.current })),
     fmt: v => dec(v, Number.isInteger(v) ? 0 : 1), xFmt: dm,
-    target: ctx.settings.weeklyTarget || null, targetLabel: ctx.settings.weeklyTarget ? `objectiu ${ctx.settings.weeklyTarget}` : null,
+    target: ctx.settings.weeklyTarget || null,
   });
+  vol.append(h("div.health-key", h("span", h("i.k-good"), ctx.settings.weeklyTarget ? `Objectiu fet (${dec(ctx.settings.weeklyTarget, 0)} km)` : "Setmana"), ctx.settings.weeklyTarget ? h("span", h("i.k-under"), "Per sota") : null, h("span", h("i.k-ill.full"), "Aquesta setmana")));
   vol.append(h("p.small.muted", yp.goal
     ? `${yp.year}: ${fmtInt(yp.km)} de ${fmtInt(yp.goal)} km (${yp.pct} %). Avui hauries de ser a ${fmtInt(yp.expected)}: ${yp.km >= yp.expected ? `vas ${fmtInt(yp.km - yp.expected)} km per davant` : `et falten ${fmtInt(yp.expected - yp.km)} km`}.`
     : `${yp.year}: ${fmtInt(yp.km)} km.`));
@@ -169,9 +172,9 @@ function fisio(ctx, app) {
       ? `Mitjana de ${v.n} sortides de les últimes 6 setmanes amb dades segon a segon, les recents pesen més.` + (v.fromRace ? " Una cursa marcada dona un valor més alt i és el que es mostra." : "")
       : v.conf === "race" ? "Surt de les curses marcades de les últimes 6 setmanes." : "Estimat amb la mitjana de cada sortida: analitza els streams al Perfil perquè sigui fiable."));
   if (vs.length >= 2) lineChart(vo2, {
-    label: "VO₂max mitjà per setmana dels últims 6 mesos", height: 140,
+    label: "VO₂max mitjà per setmana dels últims 6 mesos", height: 170,
     labels: vs.map(x => x.week), xFmt: dm, yFmt: x => dec(x, 0),
-    series: [{ key: "vo2", name: "VO₂max", cls: "s1", values: vs.map(x => x.value) }],
+    series: [{ key: "vo2", name: "VO₂max", cls: "s1", values: vs.map(x => x.value), endLabel: true }],
   });
   out.push(vo2);
 
@@ -184,9 +187,9 @@ function fisio(ctx, app) {
       h("div.stat", h("b", et.prev == null ? "—" : dec(et.prev, 3)), h("span", "4 anteriors")),
       h("div.stat", h("b", et.pct == null ? "—" : (et.pct > 0 ? "+" : "") + dec(et.pct) + " %"), h("span", "canvi"))) : h("p.small", "Calen almenys dos rodatges fàcils de 25 minuts o més en les últimes 4 setmanes."));
   if (es.length >= 3) lineChart(eff, {
-    label: "Eficiència aeròbica en finestres de 4 setmanes", height: 130,
+    label: "Eficiència aeròbica en finestres de 4 setmanes", height: 170,
     labels: es.map(p => dateFromAgo(ctx.now, p.daysAgo)), xFmt: dm, yFmt: x => dec(x, 2),
-    series: [{ key: "eff", name: "Eficiència", cls: "s1", values: es.map(p => p.index) }],
+    series: [{ key: "eff", name: "Eficiència", cls: "s1", values: es.map(p => p.index), endLabel: true }],
   });
   if (du) eff.append(h("p.small.muted", `Deriva a les llargues: ${dec(du.rec.avg)} % de mitjana als últims 3 mesos (${du.rec.n} sortides)` +
     (du.prev ? `, abans ${dec(du.prev.avg)} %. ${du.rec.avg < du.prev.avg ? "La durabilitat millora." : "La durabilitat no millora: allarga la llarga de mica en mica."}` : ".")));
@@ -209,7 +212,7 @@ function zonesCard(ctx, app) {
     h("div.card-head", h("h2", { id: "h-zones" }, "Zones"), h("span", { class: "tag" + (az.source === "manual" ? " ok" : "") }, az.source === "manual" ? "manuals" : "automàtiques")),
     h("p.small.muted", src),
     h("table.tbl", h("thead", h("tr", h("th", "Zona"), h("th", "FC"), h("th", "28 dies"))),
-      h("tbody", ...az.rows.map((x, i) => h("tr", h("td", `${x.z} ${x.name}`), h("td", x.lo == null ? `< ${x.hi}` : `${x.lo}–${x.hi}`), h("td", zd ? `${zd.pct[i]} %` : "—"))))));
+      h("tbody", ...az.rows.map((x, i) => h("tr", h("td", `${x.z} ${x.name}`), h("td", x.lo == null ? `< ${x.hi}` : `${x.lo}–${x.hi}`), h("td", zd ? h("div.z-cell", h("span.z-bar", h("i", { style: `width:${zd.pct[i]}%;background:var(--z${i + 1})` })), h("b", `${zd.pct[i]} %`)) : "—"))))));
   if (zd) {
     const easy = zd.pct[0] + zd.pct[1];
     z.append(h("p", { class: "small " + (easy >= 75 ? "" : "warn-text") }, easy >= 75 ? `${easy} % del temps en Z1–Z2: la distribució és polaritzada, com toca.` : `Només ${easy} % en Z1–Z2: massa intensitat, o unes zones que no són les teves. L'objectiu és un 80 % fàcil.`),
@@ -283,7 +286,7 @@ function polarCard(ctx) {
         h("span.small.muted", dm(w.week)),
         w.pctEasy == null ? h("span.pol-bar") : h("span.pol-bar", h("i", { style: `flex:${w.easy || 0.001};background:var(--z2)` }), h("i", { style: `flex:${w.hard || 0.001};background:var(--z4)` })),
         h("b", { class: w.ok === false ? "t-warn" : "" }, w.pctEasy == null ? "—" : w.pctEasy + " %")))),
-    h("p.small.muted", "Verd, minuts a Z1–Z2; taronja, a Z3 o més. L'objectiu és un 80 % fàcil; per sota del 75 % surt en taronja." +
+    h("p.small.muted", "Verd, minuts a Z1–Z2; taronja, a Z3 o més. La marca negra és l'objectiu, un 80 % fàcil; per sota del 75 % surt en taronja." +
       (withData.some(w => w.exactShare < 0.5) ? " Les setmanes amb poques sortides analitzades segon a segon són una estimació: cada sortida compta sencera a la zona de la seva FC mitjana." : "")));
 }
 
@@ -291,12 +294,23 @@ function polarCard(ctx) {
 function yearCard(ctx) {
   const year = new Date(ctx.now).getFullYear();
   const g = yearGrid(ctx.acts, year);
-  const shade = km => km <= 0 ? "var(--line)" : km < 8 ? "#BFE3DA" : km < 15 ? "#5FC2AE" : km < 21 ? "#1B8F7A" : "#0E4744";
+  const STEPS = [[8, "#B5DDD3", "< 8 km"], [15, "#5DB8A5", "8–15"], [21, "#1F7F6E", "15–21"], [Infinity, "#0B3B38", "21 o més"]];
+  const shade = km => STEPS.find(([max]) => km < max)[1];
+  // Dues files, una per semestre, perquè cada dia es vegi al mòbil.
+  const today = dateStr(new Date(ctx.now)), CELL = 12.2, HEAD = 15, ROW = HEAD + 7 * CELL + 12, NAMES = ["gen", "febr", "març", "abr", "maig", "juny", "jul", "ag", "set", "oct", "nov", "des"];
+  const cal = svg("svg", { viewBox: `0 0 340 ${2 * ROW - 8}`, class: "yearcal", role: "img", "aria-label": `Calendari del ${year}: ${g.days} dies amb sortida` });
+  const split = g.weeks.findIndex(wk => wk.some(d => d && d.date.slice(5, 7) === "07"));
+  [g.weeks.slice(0, split + 1), g.weeks.slice(split)].forEach((weeks, half) => weeks.forEach((wk, x) => wk.forEach((d, y) => {
+    if (!d || (+d.date.slice(5, 7) > 6 ? 1 : 0) !== half) return;
+    const px = 3 + x * CELL, py = half * ROW + HEAD + y * CELL, day = +d.date.slice(8), m = +d.date.slice(5, 7) - 1;
+    if (day === 1) cal.append(svg("text", { x: px + (y ? CELL : 0), y: half * ROW + 10, class: "chart-axis" }, NAMES[m]));
+    cal.append(svg("rect", { x: px, y: py, width: CELL - 1.8, height: CELL - 1.8, class: d.date === today ? "yc-today" : d.km > 0 ? null : d.date > today ? "yc-future" : "yc-rest", fill: d.km > 0 ? shade(d.km) : null }, svg("title", {}, d.km ? `${dm(d.date)}: ${dec(d.km)} km` : dm(d.date))));
+  })));
   return h("section.card", { "aria-labelledby": "h-year" },
     h("div.card-head", h("h2", { id: "h-year" }, `El ${year}`), h("span.small.muted", `${fmtInt(g.days)} dies, ${fmtInt(Math.round(g.total))} km`)),
-    h("div.yeargrid", { role: "img", "aria-label": `Calendari del ${year}: ${g.days} dies amb sortida` },
-      ...g.weeks.map(wk => h("div.yg-week", ...wk.map(d => h("i", d ? { style: `background:${shade(d.km)}`, title: d.km ? `${dm(d.date)}: ${dec(d.km)} km` : dm(d.date) } : { style: "visibility:hidden" }))))),
-    h("p.small.muted", "Cada quadrat és un dia, de dilluns (a dalt) a diumenge; com més fosc, més km."));
+    cal,
+    h("div.health-key", ...STEPS.map(([, color, l]) => h("span", h("i", { style: `background:${color}` }), l))),
+    h("p.small.muted", "Cada quadrat és un dia, de dilluns (a dalt) a diumenge. El de vora taronja és avui."));
 }
 
 // ─────────────── Pla de VO₂max ───────────────

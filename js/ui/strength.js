@@ -87,7 +87,8 @@ export async function renderStrength(root, app) {
       h("div.row",
         h("span", { class: "status " + (plan.fatigued ? "warn" : "ok") }, plan.fatigued ? "Fatiga alta" : "Fatiga normal"),
         h("span.small.muted", [ctx.tsb != null ? `TSB ${ctx.tsb}` : null, ctx.acwr != null ? `ACWR ${dec(ctx.acwr)}` : null].filter(Boolean).join(" · "))),
-      ...notes.map(([k, n]) => h("p", { class: "msg " + (k === "warn" ? "warn" : "") }, n))));
+      ...notes.map(([k, n]) => h("p", { class: "msg " + (k === "warn" ? "warn" : "") }, n)),
+      h("p.small.muted", "Als dibuixos, en vermell els músculs que treballen i en ombra la posició inicial. Toca'n un per parar-lo.")));
     kids.push(h("div.row.tools",
       h("button.btn.primary", { type: "button", id: "go-guided", onclick: () => guided(plan) }, "Comença la sessió guiada"),
       h("button.btn", { type: "button", "aria-pressed": String(!!app.short), onclick: () => { app.short = !app.short; stopTimer(); paint(); } },
@@ -254,23 +255,24 @@ export async function renderStrength(root, app) {
     const box = h("div");
     const draw = () => {
       const p = app.mvPattern, lad = LADDERS[p], hist = movementHistory(sessions, p).slice(-24);
-      const W = 320, H = 150, L = 30, R = 8, T = 10, B = 22;
+      const W = 340, L = 8, R = 14, T = 8, B = 24;
       const lo = Math.floor(Math.min(...hist.map(x => x.score))), hi = Math.max(lo + 1, Math.ceil(Math.max(...hist.map(x => x.score))));
-      const X = i => hist.length < 2 ? L + (W - L - R) / 2 : L + i * (W - L - R) / (hist.length - 1);
+      const H = T + B + Math.max(120, (hi - lo) * 46);
+      const X = i => hist.length < 2 ? W / 2 : L + 8 + i * (W - L - R - 8) / (hist.length - 1);
       const Y = v => T + (hi - v) / (hi - lo) * (H - T - B);
       const bands = [];
       for (let lv = lo; lv < hi; lv++) bands.push(
-        svg("rect", { x: L, y: Y(lv + 1), width: W - L - R, height: Y(lv) - Y(lv + 1), fill: lv % 2 ? "#EEF2F3" : "#fff" }),
-        svg("text", { x: L - 6, y: (Y(lv) + Y(lv + 1)) / 2 + 4, "text-anchor": "end", "font-size": 11, "font-weight": 800, fill: "#0F1E26" }, `N${lv}`));
+        svg("rect", { x: 0, y: Y(lv + 1), width: W, height: Y(lv) - Y(lv + 1) - 2, fill: lv - 1 === hist.at(-1).level ? "#DDEDEA" : "#EEF2F3" }),
+        svg("text", { x: 8, y: Y(lv + 1) + 14, class: "mv-level" }, `${lv}. ${lad.levels[lv - 1] ? lad.levels[lv - 1].n : ""}`));
       const d = hist.map((x, i) => `${i ? "L" : "M"}${X(i).toFixed(1)} ${Y(x.score).toFixed(1)}`).join("");
       const last = hist.at(-1);
       box.replaceChildren(
         svg("svg", { viewBox: `0 0 ${W} ${H}`, class: "mv-chart", role: "img", "aria-label": `${lad.name}: de nivell ${hist[0].level + 1} a nivell ${last.level + 1} en ${hist.length} sessions` },
           ...bands,
-          svg("path", { d, fill: "none", stroke: "#17635F", "stroke-width": 3, "stroke-linejoin": "round" }),
-          ...hist.map((x, i) => svg("circle", { cx: X(i), cy: Y(x.score), r: i === hist.length - 1 ? 5 : 3.5, fill: i === hist.length - 1 ? "#E8622C" : "#17635F" })),
-          svg("text", { x: L, y: H - 6, "font-size": 11, fill: "#4A5A61" }, shortDate(hist[0].date)),
-          svg("text", { x: W - R, y: H - 6, "font-size": 11, fill: "#4A5A61", "text-anchor": "end" }, shortDate(last.date))),
+          svg("path", { d, class: "mv-line" }),
+          ...hist.map((x, i) => svg("circle", { cx: X(i), cy: Y(x.score), r: i === hist.length - 1 ? 6 : 3.2, class: i === hist.length - 1 ? "mv-now" : "mv-dot" })),
+          svg("text", { x: L, y: H - 7, class: "chart-axis" }, shortDate(hist[0].date)),
+          svg("text", { x: W - 8, y: H - 7, class: "chart-axis", "text-anchor": "end" }, shortDate(last.date))),
         h("p.small", h("b", `Ara: nivell ${last.level + 1}, ${lad.levels[last.level].n}`),
           last.reps ? ` · darrera vegada ${last.reps.join(", ")}${unitOfRes(p, last.level)}` : ""),
         h("p.small.muted", "Cada franja és un nivell. Dins la franja, el punt puja a mesura que t'acostes al màxim del rang."));

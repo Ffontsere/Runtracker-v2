@@ -167,12 +167,12 @@ export async function renderHealth(root, app) {
       h("div.seg.wide", { role: "group", "aria-label": "Període" }, ...[[90, "90 dies"], [365, "1 any"]].map(([n, l]) => h("button", { type: "button", "aria-pressed": String(span === n), onclick: () => { span = n; paintCharts(healthSeries(w, eps, now, n)); } }, l))),
       histMsg,
       h("div.health-key",
-        h("span", h("i.k-line"), "Mitjana de 7 dies"), h("span", h("i.k-dot"), "Cada nit"), h("span", h("i.k-band"), "El teu habitual"), h("span", h("i.k-ill"), "Malalt")),
+        h("span", h("i.k-line"), "Mitjana de 7 dies"), h("span", h("i.k-dot"), "Cada nit"), h("span", h("i.k-dot.out"), "Nit fora, cap al costat dolent"), h("span", h("i.k-band"), "El teu habitual"), h("span", h("i.k-ill"), "Malalt")),
       ...ser.signals.filter(x => x.nightly.some(v => v != null)).map(x => {
         const box = h("div.health-chart"), last = x.avg7.at(-1);
         box.append(h("div.card-head", h("h3", x.label), h("span.small.muted", (last == null ? "" : `7 dies: ${num(last, x.dec ?? 0)}${x.unit ? " " + x.unit : ""}`) + (x.base ? ` · habitual ${range(x)}` : ""))));
-        lineChart(box, { labels: ser.labels, height: 130, legend: false, spans: ser.ill, band: x.base ? [x.base.lo, x.base.hi] : undefined, xFmt: dm, yFmt: v => num(v, x.dec ?? (Number.isInteger(v) ? 0 : 1)),
-          label: `${x.label}, ${span === 90 ? "últims 90 dies" : "últim any"}`, series: [{ key: "n", name: "nit", cls: "night", values: x.nightly, dots: true }, { key: "a", name: "7 dies", cls: "s1", values: x.avg7 }] });
+        lineChart(box, { labels: ser.labels, height: 165, legend: false, bad: x.dir, spans: ser.ill, band: x.base ? [x.base.lo, x.base.hi] : undefined, xFmt: dm, yFmt: v => num(v, x.dec ?? (Number.isInteger(v) ? 0 : 1)),
+          label: `${x.label}, ${span === 90 ? "últims 90 dies" : "últim any"}`, series: [{ key: "n", name: "nit", cls: "night", values: x.nightly, dots: true }, { key: "a", name: "7 dies", cls: "s1", values: x.avg7, endLabel: true }] });
         return box;
       }),
       h("p.small.muted", `L'habitual és la mediana de ${HEALTH.baselineDays} dies, sense l'última setmana ni els dies malalt. Un senyal és fora quan se'n separa ${num(HEALTH.out, 1)} desviacions cap al costat dolent. No és un diagnòstic.`));

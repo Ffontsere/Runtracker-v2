@@ -1,6 +1,7 @@
 // RunTracker v2 — pantalla Cos: pes com a tendència, cintura, greix i proteïna.
 
 import { h, say } from "./dom.js";
+import { lineChart } from "./chart.js";
 import { bodySummary } from "../engine/body.js";
 import { dateStr } from "../engine/dates.js";
 import { loadBody, addEntry, deleteEntry, FIELDS, sexOf } from "../data/body.js";
@@ -9,21 +10,21 @@ import { syncSoon } from "../data/sync.js";
 
 const fmt = (v, n = 1) => v == null ? "—" : Number(v).toLocaleString("ca-ES", { minimumFractionDigits: n, maximumFractionDigits: n });
 const short = ds => { const [, m, d] = ds.split("-"); return `${+d}/${+m}`; };
-const SVG = "http://www.w3.org/2000/svg";
-const s = (tag, attrs) => { const el = document.createElementNS(SVG, tag); for (const [k, v] of Object.entries(attrs)) el.setAttribute(k, v); return el; };
 
-/** Línia del pes dels últims 90 dies. */
+/** Pes dels últims 90 dies: cada pesada i la mitjana de 7 dies. */
 function weightChart(entries, today) {
   const from = dateStr(new Date(Date.parse(today + "T12:00:00") - 90 * 864e5));
-  const pts = entries.filter(e => e.weight > 0 && e.date >= from).map(e => ({ d: e.date, w: e.weight }));
-  if (pts.length < 2) return h("p.small.muted", "La línia del pes surt a partir de la segona pesada.");
-  const xs = pts.map(p => Date.parse(p.d)), ys = pts.map(p => p.w);
-  const x0 = Math.min(...xs), x1 = Math.max(...xs), y0 = Math.min(...ys) - 0.3, y1 = Math.max(...ys) + 0.3;
-  const X = x => 4 + (x - x0) / (x1 - x0 || 1) * 292, Y = y => 52 - (y - y0) / (y1 - y0 || 1) * 46;
-  const svg = s("svg", { viewBox: "0 0 300 58", preserveAspectRatio: "none", class: "spark", role: "img", "aria-label": `Pes del ${short(pts[0].d)} al ${short(pts.at(-1).d)}: de ${fmt(ys[0])} a ${fmt(ys.at(-1))} kg` });
-  svg.append(s("path", { d: pts.map((p, i) => `${i ? "L" : "M"}${X(xs[i]).toFixed(1)} ${Y(p.w).toFixed(1)}`).join(""), fill: "none", stroke: "currentColor", "stroke-width": 2, "vector-effect": "non-scaling-stroke" }));
-  svg.append(s("circle", { cx: X(xs.at(-1)), cy: Y(ys.at(-1)), r: 3.5, fill: "currentColor" }));
-  return h("div", svg, h("p.small.muted", `${short(pts[0].d)} – ${short(pts.at(-1).d)} · ${fmt(Math.min(...ys))}–${fmt(Math.max(...ys))} kg`));
+  const by = new Map(entries.filter(e => e.weight > 0 && e.date >= from && e.date <= today).map(e => [e.date, e.weight]));
+  if (by.size < 2) return h("p.small.muted", "La línia del pes surt a partir de la segona pesada.");
+  const first = [...by.keys()].sort()[0], last = [...by.keys()].sort().at(-1), labels = [];
+  for (let t = Date.parse(first + "T12:00:00"); ; t += 864e5) { const d = dateStr(new Date(t)); labels.push(d); if (d >= last) break; }
+  const values = labels.map(d => by.get(d) ?? null);
+  const avg = labels.map((d, i) => { if (values[i] == null) return null; const w = values.slice(Math.max(0, i - 6), i + 1).filter(v => v != null); return w.reduce((x, y) => x + y, 0) / w.length; });
+  const ys = [...by.values()], box = h("div");
+  lineChart(box, { labels, height: 160, legend: false, xFmt: short, yFmt: v => fmt(v), label: `Pes del ${short(first)} al ${short(last)}: de ${fmt(by.get(first))} a ${fmt(by.get(last))} kg`,
+    series: [{ key: "w", name: "pesada", cls: "night", values, dots: true }, { key: "a", name: "7 dies", cls: "s1", values: avg, join: true, endLabel: true }] });
+  box.append(h("p.small.muted", `Punts, cada pesada (${fmt(Math.min(...ys))}–${fmt(Math.max(...ys))} kg); línia, mitjana de 7 dies.`));
+  return box;
 }
 
 /**
