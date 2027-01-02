@@ -71,14 +71,23 @@ export function nightSignals(days, day, eps = []) {
   return out;
 }
 
+/** Dades que només surten de dormir amb el rellotge. La FC en repòs no: Garmin la dona abans de tancar la nit. */
+const NIGHT = ["sleepSec", "hrvLast", "resp", "sleepStress"];
+/** De `dates` (ordenades), l'última amb la nit. null si cap no en té. */
+const lastNight = (days, dates) => dates.filter(d => NIGHT.some(f => isNum((days[d] || {})[f]))).at(-1) || null;
+
 /**
- * @returns {null | { date, ageDays, stale, signals, nOut, nDrift, hasBase, pattern:"nobase"|"none"|"acute"|"drift"|"both", tone:"ok"|"warn"|"bad"|"", sleep, bb }}
+ * Jutja l'última nit que ha arribat. Si avui només hi ha la FC en repòs, és la d'ahir; `waiting` diu que la d'avui encara falta.
+ * @returns {null | { date, ageDays, stale, waiting:boolean, signals, nOut, nDrift, hasBase, pattern:"nobase"|"none"|"acute"|"drift"|"both", tone:"ok"|"warn"|"bad"|"", sleep, bb }}
  */
 export function healthSummary(wellness, eps, now) {
   const days = wellness && wellness.days;
   if (!days) return null;
   const today = dateStr(new Date(now));
-  const date = Object.keys(days).filter(d => d <= today && (isNum((days[d] || {}).sleepSec) || SIGNALS.some(s => isNum((days[d] || {})[s.field])))).sort().at(-1);
+  const dates = Object.keys(days).filter(d => d <= today && (isNum((days[d] || {}).sleepSec) || SIGNALS.some(s => isNum((days[d] || {})[s.field])))).sort();
+  const night = lastNight(days, dates);
+  // Si fa dies que no dorms amb el rellotge, val més la FC en repòs d'avui que una nit vella.
+  const date = night && daysAgo(night, now) <= HEALTH.staleDays ? night : dates.at(-1);
   if (!date) return null;
   const v = days[date], signals = nightSignals(days, date, eps), ageDays = daysAgo(date, now);
   const nOut = signals.filter(s => s.out).length, nDrift = signals.filter(s => s.drift).length;
@@ -88,7 +97,7 @@ export function healthSummary(wellness, eps, now) {
   const tone = pattern === "nobase" ? "" : pattern === "both" || nOut >= 3 ? "bad" : pattern === "none" ? "ok" : "warn";
   const sleep = isNum(v.sleepSec) ? { sec: v.sleepSec, score: v.sleepScore ?? null,
     level: v.sleepSec < HEALTH.sleepShortSec ? "curt" : isNum(v.sleepScore) && v.sleepScore < HEALTH.sleepLowScore ? "de mala qualitat" : null } : null;
-  return { date, ageDays, stale: ageDays > HEALTH.staleDays, signals, nOut, nDrift, hasBase, pattern, tone, sleep, bb: isNum(v.bbWake) ? v.bbWake : null };
+  return { date, ageDays, stale: ageDays > HEALTH.staleDays, waiting: date === night && ageDays > 0 && ageDays <= HEALTH.staleDays, signals, nOut, nDrift, hasBase, pattern, tone, sleep, bb: isNum(v.bbWake) ? v.bbWake : null };
 }
 
 const list = xs => xs.length < 2 ? xs.join("") : xs.slice(0, -1).join(", ") + " i " + xs.at(-1);
@@ -185,7 +194,8 @@ export function calibration(wellness, eps, now) {
  */
 export function weekHealth(wellness, eps, acts, week, now) {
   const days = (wellness && wellness.days) || {}, today = dateStr(new Date(now)), end = [addDays(week, 6), today].sort()[0];
-  const day = Object.keys(days).filter(d => d >= week && d <= end && SIGNALS.some(s => isNum(days[d][s.field]))).sort().at(-1);
+  const dates = Object.keys(days).filter(d => d >= week && d <= end && SIGNALS.some(s => isNum(days[d][s.field]))).sort();
+  const day = lastNight(days, dates) || dates.at(-1);
   if (!day) return null;
   const sig = nightSignals(days, day, eps), hasBase = sig.some(s => s.base), drift = sig.filter(s => s.drift).map(s => s.name);
   const sum = (a, b) => acts.filter(x => x.date >= a && x.date <= b).reduce((s, x) => s + actLoad(x), 0);
