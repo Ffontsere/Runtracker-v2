@@ -8,7 +8,7 @@ export const HISTORY_DAYS = 365;           // el màxim que dona Garmin per peti
 export const HISTORY_CHUNK = 60;           // es baixa per trams, un per petició de l'app: el pla gratuït té poc temps de càlcul
 export const REFRESH_DAYS = 7;             // després, només els últims dies
 export const REFRESH_MS = 3 * 3600_000;    // no es torna a demanar a Garmin abans d'això
-export const RETRY_MS = 15 * 60_000;       // després d'un error
+export const RETRY_MS = 15 * 60_000;       // després d'un error, o si al matí falta la nit d'avui
 const SLEEP_CHUNK = 31;                    // màxim que accepta Garmin per als resums de son
 
 /** Es canvia quan s'afegeixen camps nous, perquè l'historial es torni a baixar una vegada. */
@@ -21,6 +21,13 @@ const DAY = /^\d{4}-\d{2}-\d{2}$/;
 /** El dia d'avui a casa (el Worker va en UTC). */
 export const localDay = now => new Intl.DateTimeFormat("en-CA", { timeZone: "Europe/Madrid", year: "numeric", month: "2-digit", day: "2-digit" }).format(new Date(now));
 export const addDays = (day, n) => new Date(Date.parse(day + "T12:00:00Z") + n * 86400_000).toISOString().slice(0, 10);
+
+/** Al matí (de 5 a 14 h a casa), encara falta el son o la VFC de la nit d'avui? */
+export function waitingNight(days, now) {
+  const hour = +new Intl.DateTimeFormat("en-GB", { timeZone: "Europe/Madrid", hour: "2-digit", hourCycle: "h23" }).format(new Date(now));
+  const d = (days || {})[localDay(now)] || {};
+  return hour >= 5 && hour < 14 && !(d.sleepSec && d.hrvLast);
+}
 
 /** Posa els camps definits al dia corresponent. */
 function put(days, day, fields) {

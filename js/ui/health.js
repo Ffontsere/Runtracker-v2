@@ -100,6 +100,7 @@ export function healthCard(s, error, { link = true } = {}) {
     h("div.stats.pairs", ...s.signals.map(tile),
       s.sleep ? h("div.stat", { dataset: { tone: s.sleep.level ? "warn" : "ok" } }, h("b", hm(s.sleep.sec)), h("span", "Son", s.sleep.level ? h("em", " " + s.sleep.level) : null), s.sleep.score != null ? h("span.usual", `puntuació ${s.sleep.score}`) : null) : null,
       s.bb != null ? h("div.stat", h("b", fmtInt(s.bb)), h("span", "Body Battery"), h("span.usual", "en despertar")) : null),
+    s.waiting ? h("p.small.muted", "La nit d'avui encara no ha arribat de Garmin: això és de l'última que hi ha.") : null,
     h("p", s.stale ? "Les últimes dades de Garmin són velles: sincronitza el rellotge amb Garmin Connect." : healthAdvice(s)),
     err,
     link ? h("a.small", { href: "#/salut" }, "Obre Salut") : null);

@@ -205,6 +205,22 @@ test("Garmin: no es torna a demanar abans de 3 h, i després només 7 dies", asy
   assert.ok(calls.some(c => c.url.includes("/hrv/daily/2026-10-18/2026-10-24")));
 });
 
+test("Garmin: si al matí falta la nit d'avui, es torna a demanar cada 15 min; a la tarda, no", async () => {
+  env.GARMIN_API_KEY = GKEY; garminFake();
+  while ((await wellness()).pending);
+  const stored = JSON.parse(await env.FF_DATA.get("runtracker:garmin:wellness"));
+  const ask = async (from, min) => {
+    await env.FF_DATA.put("runtracker:garmin:wellness", JSON.stringify({ ...stored, triedAt: from, days: { ...stored.days, "2026-10-24": { rhr: 49 } } }));
+    calls.length = 0;
+    const r = await worker.fetch(new Request("https://w.example/garmin/wellness", { headers: { Authorization: "Bearer " + APP_KEY } }), env, {}, from + min * 60_000);
+    return { n: calls.length, days: (await r.json()).days };
+  };
+  assert.equal((await ask(NOW, 10)).n, 0);
+  const r = await ask(NOW, 16);
+  assert.ok(r.n > 0); assert.equal(r.days["2026-10-24"].hrvLast, 31);
+  assert.equal((await ask(Date.parse("2026-10-24T13:00:00Z"), 60)).n, 0, "a la tarda, cada 3 h");
+});
+
 test("Garmin: la clau caducada es diu i no es perden les dades", async () => {
   env.GARMIN_API_KEY = GKEY; garminFake();
   await wellness();

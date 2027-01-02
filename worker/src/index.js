@@ -17,7 +17,7 @@
 //   APP_URL               on torna després de connectar, p. ex. https://ffontsere.github.io/runtracker-v2/
 //   FF_DATA               KV dels projectes personals. Claus amb el prefix "runtracker:".
 
-import { fetchGarmin, pausaBody, localDay, addDays, HISTORY_DAYS, HISTORY_CHUNK, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE } from "./garmin.js";
+import { fetchGarmin, pausaBody, localDay, addDays, HISTORY_DAYS, HISTORY_CHUNK, REFRESH_DAYS, REFRESH_MS, RETRY_MS, SOURCE, waitingNight } from "./garmin.js";
 
 const P = "runtracker:";
 const K = { tokens: P + "strava:tokens", state: s => P + "strava:state:" + s, ticket: t => P + "strava:ticket:" + t, sync: c => P + "sync:" + c,
@@ -200,14 +200,14 @@ const historyStart = now => addDays(localDay(now), -(HISTORY_DAYS - 1));
 const pendingHistory = (cur, now) => cur.source === SOURCE && typeof cur.backTo === "string" && cur.backTo > historyStart(now);
 
 /**
- * Refresca des de Garmin si toca: els últims dies cada 3 h i, si falta historial, un tram més antic per petició.
+ * Refresca des de Garmin si toca: els últims dies cada 3 h (cada 15 min si és el matí i falta la nit d'avui) i, si falta historial, un tram més antic per petició.
  * Un error no perd el que ja hi havia: es desa i es torna a l'app.
  */
 async function refreshWellness(env, cur, now) {
   const first = cur.source !== SOURCE;   // primera vegada, o hi ha camps nous
   const age = cur.triedAt ? now - cur.triedAt : Infinity;
   if (cur.error && age < RETRY_MS) return cur;
-  const recent = first || age >= REFRESH_MS || Boolean(cur.error);
+  const recent = first || age >= (waitingNight(cur.days, now) ? RETRY_MS : REFRESH_MS) || Boolean(cur.error);
   if (!recent && !pendingHistory(cur, now)) return cur;
   const today = localDay(now), oldest = historyStart(now);
   const range = recent ? { start: addDays(today, -((first ? HISTORY_CHUNK : REFRESH_DAYS) - 1)), end: today, latest: true }

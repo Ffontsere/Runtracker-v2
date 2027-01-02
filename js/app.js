@@ -13,6 +13,7 @@ import { h, fmtInt } from "./ui/dom.js";
 import { syncAll } from "./data/sync.js";
 import { ensurePersistent } from "./data/storage.js";
 import { autoSync } from "./data/autosync.js";
+import { pullWellness } from "./data/garmin.js";
 import { renderWeek } from "./ui/week.js";
 import { renderHealth } from "./ui/health.js";
 import { closeGuided } from "./ui/strength.js";
@@ -121,7 +122,18 @@ export async function start({ win = window, db = null, fetchImpl, now, sleep, ge
     .then(r => { if (r.changed && REPAINT.has(current)) return show().then(() => r); return r; })
     .catch(e => { console.warn(e); return { ok: false, error: e.message }; });
   const strava = auto ? first.then(pull) : Promise.resolve({ ok: true, skipped: "off" });
-  if (auto) win.document.addEventListener("visibilitychange", () => { if (win.document.visibilityState === "visible") pull(); });
+  // Garmin: en tornar a l'app (com a molt cada 15 min), per si ja ha arribat la nit. Si estàs omplint un formulari, no es repinta.
+  const clock = now || Date.now;
+  let nightAt = clock();
+  const pullNight = async () => {
+    if (!["avui", "salut"].includes(current) || clock() - nightAt < 15 * 60_000) return;
+    nightAt = clock();
+    try {
+      const r = await pullWellness(db, { ...(fetchImpl ? { fetchImpl } : {}), now: nightAt });
+      if (r.changed && ["avui", "salut"].includes(current) && !view.querySelector(".ill-form")) await show();
+    } catch (e) { console.warn("Salut (Garmin):", e); }
+  };
+  if (auto) win.document.addEventListener("visibilitychange", () => { if (win.document.visibilityState === "visible") { pull(); pullNight(); } });
   return { db, ready: first, backup, strava, route: () => current };
 }
 

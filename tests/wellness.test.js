@@ -112,6 +112,18 @@ test("episodis: desar, validar, tancar i esborrar", async () => {
   assert.equal((await loadHealth(db)).filter(x => !x.deleted).length, 1);
 });
 
+test("la nit d'avui encara no ha arribat: es jutja l'última nit i es diu", () => {
+  const w = make(); w.days[day(0)] = { rhr: 48, bbHigh: 68, stressAvg: 16 };
+  const s = healthSummary(w, [], NOW);
+  assert.equal(s.date, day(1)); assert.equal(s.waiting, true); assert.equal(s.signals.length, 4); assert.ok(s.sleep);
+  assert.equal(healthSummary(make(), [], NOW).waiting, false);
+  const bad = make({}, { week: BAD }); bad.days[day(0)] = { rhr: 56 };
+  assert.equal(weekHealth(bad, [], [], day(5), NOW).drift.length, 4, "el resum setmanal tampoc es queda només amb la FC en repòs");
+  const off = make({}, { stale: 5 }); for (let i = 0; i < 5; i++) off.days[day(i)] = { rhr: 48 };
+  const o = healthSummary(off, [], NOW);
+  assert.equal(o.date, day(0), "sense dormir amb el rellotge, val la FC en repòs d'avui"); assert.equal(o.waiting, false);
+});
+
 // ── Baixada del Worker ──
 function fakeDb() {
   const kv = new Map();
